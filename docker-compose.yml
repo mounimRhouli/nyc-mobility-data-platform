@@ -1,0 +1,292 @@
+x-lambda-base: &lambda-base
+  build: .
+  restart: always
+  volumes:
+    - .:/home/jovyan/work
+  environment:
+    MONGO_HOST: mongodb
+    MONGO_PORT: "27017"
+    MONGO_USER: ${MONGO_USER:-admin}
+    MONGO_PASSWORD: ${MONGO_PASSWORD:-password123}
+    MONGO_AUTH_DB: admin
+    MONGO_DB_BRONZE: tlc_bronze
+    MONGO_DB_SILVER: tlc_silver
+    MONGO_DB_GOLD:   tlc_gold
+    MONGO_DB_GOLD_STREAM: tlc_gold_stream
+    MONGO_DB_AUDIT:  tlc_audit
+    TLC_DATA_URL: https://d37ci6vzurychx.cloudfront.net/trip-data
+    SPARK_DRIVER_MEMORY: "2g"
+    SPARK_EXECUTOR_MEMORY: "2g"
+    KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    KAFKA_TOPIC_YELLOW_2026: tlc-yellow-2026
+    KAFKA_TOPIC_GREEN_2026:  tlc-green-2026
+    KAFKA_TOPIC_FHV_2026:    tlc-fhv-2026
+    KAFKA_TOPIC_HVFHV_2026:  tlc-hvfhv-2026
+  networks:
+    - tlc_network
+  depends_on:
+    mongodb:
+      condition: service_healthy
+    kafka:
+      condition: service_healthy
+
+
+services:
+
+  # ── MongoDB 7.0 ──────────────────────────────────────────────────────────────
+  mongodb:
+    image: mongo:7.0
+    command: ["--wiredTigerCacheSizeGB", "2"]
+    container_name: tlc_mongodb
+    restart: always
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USER:-admin}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:-password123}
+    ports:
+      - "27020:27017"
+    volumes:
+      - tlc_mongodb_data:/data/db
+      - tlc_mongodb_config:/data/configdb
+      # Mount raw data directory so Spark can reference it from MongoDB container if needed
+      - ./data:/data/import:ro
+    networks:
+      - tlc_network
+    deploy:
+      resources:
+        limits:
+          cpus: '8'
+          memory: 6G
+        reservations:
+          cpus: '4'
+          memory: 4G
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ── Mongo Express (Web UI) ───────────────────────────────────────────────────
+  mongo-express:
+    image: mongo-express:1.0.2
+    container_name: tlc_mongo_express
+    restart: always
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      ME_CONFIG_MONGODB_ADMINUSERNAME: ${MONGO_USER:-admin}
+      ME_CONFIG_MONGODB_ADMINPASSWORD: ${MONGO_PASSWORD:-password123}
+      ME_CONFIG_MONGODB_URL: mongodb://${MONGO_USER:-admin}:${MONGO_PASSWORD:-password123}@mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"
+    ports:
+      - "8082:8081"
+    networks:
+      - tlc_network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # ── Apache Kafka 3.7 (KRaft mode — no Zookeeper needed) ─────────────────────
+  #
+  # KRaft (Kafka Raft) eliminates the Zookeeper dependency, saving ~500 MB RAM.
+  # Two listener profiles are configured:
+  #   PLAINTEXT  → used internally by Spark (container-to-container: kafka:9092)
+  #   EXTERNAL   → used by the host machine / notebook producer (localhost:9094)
+  # ─────────────────────────────────────────────────────────────────────────────
+  kafka:
+    image: apache/kafka:3.7.0
+    container_name: tlc_kafka
+    restart: always
+    ports:
+      - "9094:9094"   # External access from host / notebook
+    environment:
+      # KRaft configuration
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+
+      # Listeners
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+
+      # Topic defaults — auto-create enabled for ease of use
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1
+      KAFKA_NUM_PARTITIONS: 4        # 4 partitions → 4 Spark tasks in parallel
+
+      # Retention: keep only 48h of data
+      KAFKA_LOG_RETENTION_HOURS: 48
+      KAFKA_LOG_SEGMENT_BYTES: 104857600   # 100 MB segments
+
+      # Performance tuning for batch-as-stream ingestion
+      KAFKA_MESSAGE_MAX_BYTES: 10485760    # 10 MB max message
+      KAFKA_REPLICA_FETCH_MAX_BYTES: 10485760
+
+      # Unique cluster ID (KRaft requirement)
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+
+    volumes:
+      - tlc_kafka_data:/tmp/kraft-combined-logs
+    networks:
+      - tlc_network
+    deploy:
+      resources:
+        limits:
+          cpus: '2'
+          memory: 2G
+        reservations:
+          cpus: '0.5'
+          memory: 1G
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ── Kafka UI — visual monitoring of topics & consumer groups ─────────────────
+  #
+  # Dashboard at http://localhost:8090
+  # Shows: topic offsets, message inspector, consumer lag, throughput charts.
+  # Extremely useful for the exam demo — shows messages flowing in real time.
+  # ─────────────────────────────────────────────────────────────────────────────
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: tlc_kafka_ui
+    restart: always
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8090:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: tlc-cluster
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092
+      DYNAMIC_CONFIG_ENABLED: "true"
+    networks:
+      - tlc_network
+    deploy:
+      resources:
+        limits:
+          cpus: '0.5'
+          memory: 512M
+
+  # ── Jupyter PySpark (custom image with Mongo connector) ──────────────────────
+  jupyter-pyspark:
+    build: .
+    container_name: tlc_jupyter_spark
+    restart: always
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8200:8888"   # JupyterLab
+      - "4060:4040"   # Spark Web UI
+      - "8501:8501"   # Streamlit Dashboard
+    volumes:
+      - .:/home/jovyan/work         # Full project mount
+    environment:
+      JUPYTER_ENABLE_LAB: "yes"
+      GRANT_SUDO: "yes"
+      JUPYTER_TOKEN: "tlc2025"
+      CHOWN_HOME: "yes"
+      CHOWN_HOME_OPTS: "-R"
+      # Pass MongoDB connection details into the container
+      MONGO_HOST: mongodb
+      MONGO_PORT: "27017"
+      MONGO_USER: ${MONGO_USER:-admin}
+      MONGO_PASSWORD: ${MONGO_PASSWORD:-password123}
+      MONGO_AUTH_DB: admin
+      MONGO_DB_BRONZE: tlc_bronze
+      MONGO_DB_SILVER: tlc_silver
+      MONGO_DB_GOLD:   tlc_gold
+      MONGO_DB_AUDIT:  tlc_audit
+      TLC_DATA_URL: https://d37ci6vzurychx.cloudfront.net/trip-data
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-8g}
+      SPARK_EXECUTOR_MEMORY: ${SPARK_EXECUTOR_MEMORY:-8g}
+      # Kafka bootstrap — accessible internally via the tlc_network
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC_YELLOW_2026: tlc-yellow-2026
+      KAFKA_TOPIC_GREEN_2026:  tlc-green-2026
+    networks:
+      - tlc_network
+    deploy:
+      resources:
+        limits:
+          cpus: '24'
+          memory: 18G
+        reservations:
+          cpus: '4'
+          memory: 6G
+
+  
+  # ==============================================================================
+  # -- LAMBDA SPEED LAYER SERVICES (Real-time Streaming) -------------------------
+  # ==============================================================================
+  lambda-simulator:
+    <<: *lambda-base
+    container_name: tlc_lambda_simulator
+    command: ["python", "lambda/producer/kafka_simulator.py"]
+
+  lambda-silver-yellow:
+    <<: *lambda-base
+    container_name: tlc_lambda_silver_yellow
+    command: ["python", "lambda/speed_layer/silver_stream_yellow.py"]
+
+  lambda-silver-green:
+    <<: *lambda-base
+    container_name: tlc_lambda_silver_green
+    command: ["python", "lambda/speed_layer/silver_stream_green.py"]
+
+  lambda-silver-fhv:
+    <<: *lambda-base
+    container_name: tlc_lambda_silver_fhv
+    command: ["python", "lambda/speed_layer/silver_stream_fhv.py"]
+
+  lambda-silver-hvfhv:
+    <<: *lambda-base
+    container_name: tlc_lambda_silver_hvfhv
+    command: ["python", "lambda/speed_layer/silver_stream_hvfhv.py"]
+
+  lambda-gold-marts:
+    <<: *lambda-base
+    container_name: tlc_lambda_gold_marts
+    command: ["python", "lambda/speed_layer/gold_stream_marts.py"]
+
+  lambda-ml-inference:
+    <<: *lambda-base
+    container_name: tlc_lambda_ml_inference
+    command: ["python", "lambda/speed_layer/ml_stream_inference.py"]
+
+  # ── MongoDB BI Connector (Para Power BI) ──────────────────────────────────────
+  bi-connector:
+    image: albertomxm/mongodb-bi-connector:latest
+    container_name: tlc_bi_connector
+    restart: always
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    ports:
+      - "3307:3307"
+    command: ["mongosqld", "--addr", "0.0.0.0:3307", "--mongo-uri", "mongodb://mongodb:27017", "--auth", "--mongo-username", "${MONGO_USER:-admin}", "--mongo-password", "${MONGO_PASSWORD:-password123}", "--mongo-authenticationSource", "admin", "--sslMode", "requireSSL", "--sslPEMKeyFile", "/certs/mongosqld-cert.pem"]
+    networks:
+      - tlc_network
+    volumes:
+      - ./bi-connector:/certs
+
+volumes:
+  tlc_mongodb_data:
+  tlc_mongodb_config:
+  tlc_kafka_data:
+
+networks:
+  tlc_network:
+    driver: bridge
+

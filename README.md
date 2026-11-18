@@ -1,0 +1,102 @@
+# NYC Mobility Data Platform
+
+An end-to-end data engineering platform for NYC taxi trips using PySpark, Kafka, MongoDB, Docker, and Streamlit.
+
+This project processes public NYC Taxi and Limousine Commission (TLC) trip records through batch and simulated streaming pipelines. It organizes data into Bronze, Silver, and Gold layers, applies quality rules, records pipeline audits, and supports analytics and dashboards. Historical TLC files are replayed through Kafka to demonstrate streaming; they are not a live taxi feed.
+
+![Architecture](assets/diagram.png)
+
+## Architecture
+
+- **Source:** TLC Parquet trip records and taxi-zone lookup data.
+- **Bronze:** raw trip data and ingestion metadata in MongoDB.
+- **Silver:** PySpark quality checks, quarantine, normalized schemas, and zone enrichment.
+- **Gold:** analytical dimensions, data marts, and quality audit marts.
+- **Streaming:** a Kafka producer replays downloaded records; Spark consumers process them into MongoDB, with separate streaming marts and ML inference scripts.
+- **Consumption:** Jupyter notebooks, a Streamlit dashboard, and optional MongoDB BI Connector.
+
+See [architecture](docs/architecture.md), [data quality](docs/data_quality.md), [data dictionary](docs/data_dictionary.md), and [streaming instructions](lambda/README.md) for more detail. Some existing documents describe different historical date ranges; check the configuration in each notebook or script before running it.
+
+## Project structure
+
+```text
+core/                 Configuration, MongoDB access, and audit framework
+src/                  Spark utilities, transformations, and Streamlit dashboard
+notebooks/bronze/     Download and raw ingestion
+notebooks/silver/     Cleaning and enrichment by vehicle type
+notebooks/gold/       Dimensions, marts, and audit marts
+notebooks/analysis/   Exploratory analysis and observability
+notebooks/ml/         Forecasting, segmentation, and classification experiments
+notebooks/quality/    Vehicle-specific profiling and quality analysis
+lambda/               Kafka replay producer and streaming consumers
+scripts and tests/    See lambda/ for scripts and tests/ for automated tests
+docs/                 Architecture, layer, quality, BI, and ML documentation
+```
+
+## Run locally
+
+### Prerequisites
+
+- Docker Desktop with Docker Compose and sufficient disk space and memory. The Compose configuration includes resource-intensive Spark services.
+- Internet access to download Docker images, Spark dependencies, and TLC data.
+- Python and Java if running the tests outside Docker.
+
+From PowerShell, clone this repository and create a local configuration:
+
+```powershell
+git clone https://github.com/mounimRhouli/nyc-mobility-data-platform.git
+cd nyc-mobility-data-platform
+Copy-Item .env.example .env
+```
+
+Edit `.env` and set your own MongoDB credentials. The provided defaults and Jupyter token are for local development. The supplied Compose setup exposes services and is not hardened for public deployment.
+
+Start the core services explicitly. This avoids starting all streaming consumers and the BI connector before they are needed:
+
+```powershell
+docker compose up -d --build mongodb kafka jupyter-pyspark
+docker compose ps
+```
+
+Open JupyterLab at <http://localhost:8200> (the Compose file currently sets the token to `tlc2025`). MongoDB is mapped to host port `27020`, Spark UI to `4060`, and the Streamlit port to `8501`. Optional UIs can be started with `docker compose up -d mongo-express kafka-ui`; their host ports are `8082` and `8090` respectively.
+
+### Batch pipeline
+
+In Jupyter, open the notebooks from the project mount and run them in order:
+
+1. `notebooks/bronze/00_setup_download.ipynb`: select a small date range and vehicle type, then download the data and lookup files.
+2. `notebooks/bronze/01_bronze_ingestion.ipynb`: load the raw records.
+3. Run the applicable notebooks in `notebooks/silver/` to clean and enrich the selected vehicle types.
+4. Run `notebooks/gold/06_gold_dimensions.ipynb`, `07_gold_marts.ipynb`, and `08_gold_audit_marts.ipynb` as applicable.
+5. Explore the analysis and quality notebooks, or launch the dashboard:
+
+```powershell
+docker compose exec jupyter-pyspark streamlit run src/dashboard/app.py --server.address 0.0.0.0
+```
+
+Open <http://localhost:8501>. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
+
+### Simulated streaming
+
+See [lambda/README.md](lambda/README.md) for the replay producer and individual consumers. The scripts are configured around 2026 data and require downloaded files, Kafka, MongoDB, and appropriate Spark dependencies. They simulate real-time events from historical files. Start individual services only after preparing their input data, for example:
+
+```powershell
+docker compose up -d lambda-silver-yellow lambda-simulator
+```
+
+Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming gold and inference services may need additional data or models.
+
+## Tests
+
+```powershell
+python -m pip install -r requirements.txt -r requirements-dev.txt
+python -m pytest
+```
+
+Spark tests require a compatible Java and PySpark installation; some integration tests may require external services. See [pytest.ini](pytest.ini) and the tests for markers and prerequisites.
+
+## Data and provenance
+
+Trip records and lookup data come from the [NYC TLC Trip Record Data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). Check the source's current data dictionaries, availability, and terms when using the data.
+
+Maintained as **mounimRhouli/nyc-mobility-data-platform**. Copyright and licensing information is available in [LICENSE](LICENSE).
