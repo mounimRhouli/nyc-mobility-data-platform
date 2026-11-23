@@ -74,7 +74,7 @@ In Jupyter, open the notebooks from the project mount and run them in order:
 docker compose exec jupyter-pyspark streamlit run src/dashboard/app.py --server.address 0.0.0.0
 ```
 
-Open <http://localhost:8501>. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
+Open <http://localhost:8501>. The **Pipeline quality and health** page shows up to 200 recent audit records and their individual quality checks. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
 
 ### Simulated streaming
 
