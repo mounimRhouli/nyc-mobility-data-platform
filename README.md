@@ -78,6 +78,14 @@ Open <http://localhost:8501>. Inspect each notebook's configuration and prerequi
 
 ### Simulated streaming
 
+Download a specific set of source files before starting the replay. For the current replay scripts, use 2026 data (the downloader can select other years, but the replay pipeline is not yet configurable):
+
+```powershell
+docker compose exec jupyter-pyspark python lambda/producer/download_stream_data.py --year 2026 --months 1 --vehicles yellow
+```
+
+The downloader skips existing files; add `--overwrite` to replace them after a successful download. It exits with a nonzero status if a requested file cannot be downloaded.
+
 See [lambda/README.md](lambda/README.md) for the replay producer and individual consumers. The scripts are configured around 2026 data and require downloaded files, Kafka, MongoDB, and appropriate Spark dependencies. They simulate real-time events from historical files. Start individual services only after preparing their input data, for example:
 
 ```powershell
