@@ -92,7 +92,7 @@ See [lambda/README.md](lambda/README.md) for the replay producer and individual 
 docker compose up -d lambda-silver-yellow lambda-simulator
 ```
 
-Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming gold and inference services may need additional data or models.
+Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming Gold needs the zone dimension. ML inference requires a model trained on the exact per-trip feature contract in the inference script; the existing anomaly notebook trains a zone-aggregate model and is not compatible. The service rejects incompatible or unnamed feature contracts.
 
 ## Tests
 

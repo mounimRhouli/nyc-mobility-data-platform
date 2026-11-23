@@ -40,6 +40,10 @@ print(f'Models dir: {MODELS_DIR}')
 isolation_forest = joblib.load(MODELS_DIR / 'isolation_forest_anomaly.pkl')
 anomaly_scaler   = joblib.load(MODELS_DIR / 'anomaly_scaler.pkl')
 
+# Reject a zone-aggregate model used with unrelated per-trip inputs.
+from src.model_contract import validate_feature_contract
+validate_feature_contract(anomaly_scaler, IF_FEATURES)
+
 print(f'Isolation Forest loaded  : contamination={isolation_forest.contamination}')
 print(f'Anomaly scaler loaded    : features={anomaly_scaler.n_features_in_}')
 
@@ -65,14 +69,10 @@ def run_inference(df_pd: pd.DataFrame) -> pd.DataFrame:
       - is_anomaly     : True if the model flags the record as anomalous
       - anomaly_label  : 'ANOMALY' | 'NORMAL'
     """
-    # Fill missing feature values with 0 for inference
-    available_features = [c for c in IF_FEATURES if c in df_pd.columns]
-    X = df_pd[available_features].fillna(0).values
-
-    # Pad missing features with zeros if not all present
-    if X.shape[1] < anomaly_scaler.n_features_in_:
-        pad = np.zeros((X.shape[0], anomaly_scaler.n_features_in_ - X.shape[1]))
-        X = np.hstack([X, pad])
+    missing = [name for name in IF_FEATURES if name not in df_pd.columns]
+    if missing:
+        raise ValueError(f"Missing inference features: {missing}")
+    X = df_pd[IF_FEATURES].fillna(0)
 
     X_scaled = anomaly_scaler.transform(X)
     scores   = isolation_forest.decision_function(X_scaled)   # higher = more normal
