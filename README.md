@@ -103,6 +103,16 @@ python -m pytest
 
 Spark tests require a compatible Java and PySpark installation; some integration tests may require external services. See [pytest.ini](pytest.ini) and the tests for markers and prerequisites.
 
+## Forecast baseline
+
+Evaluate a weekly seasonal baseline on an hourly CSV containing `timestamp` and `trips` columns:
+
+```powershell
+python src/analytics/evaluate_forecast.py hourly_demand.csv --test-start 2025-10-01T00:00:00
+```
+
+Use one consistent time basis (prefer UTC), one row per hour, and include at least seven days before the holdout. The report gives mean absolute error and coverage. It is a rolling evaluation: once a holdout hour has occurred, its observed value can be used to predict an hour one week later. This establishes a baseline; it does not yet evaluate the existing SARIMA notebook against the same holdout.
+
 ## Data and provenance
 
 Trip records and lookup data come from the [NYC TLC Trip Record Data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). Check the source's current data dictionaries, availability, and terms when using the data.
