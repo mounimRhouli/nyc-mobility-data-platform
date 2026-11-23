@@ -1,0 +1,57 @@
+﻿"""Historical demand analytics from Gold aggregates."""
+import os
+
+import pandas as pd
+import plotly.express as px
+import streamlit as st
+from pymongo import MongoClient
+
+from src.dashboard.demand import demand_pipeline
+
+st.set_page_config(page_title='Historical demand', page_icon='🚕', layout='wide')
+st.title('Historical taxi demand')
+st.caption('Gold-layer trip counts; filtering is performed by MongoDB. These are published historical records.')
+
+@st.cache_resource
+def mongo_client():
+    return MongoClient(host=os.getenv('MONGO_HOST', 'mongodb'),
+                       port=int(os.getenv('MONGO_PORT', '27017')),
+                       username=os.getenv('MONGO_USER', 'admin'),
+                       password=os.getenv('MONGO_PASSWORD', 'password123'),
+                       authSource=os.getenv('MONGO_AUTH_DB', 'admin'),
+                       serverSelectionTimeoutMS=3000)
+
+try:
+    collection = mongo_client()[os.getenv('MONGO_DB_GOLD', 'tlc_gold')]['mart_demand_volume']
+    years = sorted(value for value in collection.distinct('year') if isinstance(value, int))
+except Exception as exc:
+    st.error(f'Could not load the demand mart: {exc}')
+    st.stop()
+if not years:
+    st.info('No historical demand data is available. Run the Gold marts notebook first.')
+    st.stop()
+
+year = st.selectbox('Year', years, index=len(years)-1)
+try:
+    vehicles = sorted(v for v in collection.distinct('vehicle_type', {'year': year}) if isinstance(v, str))
+    boroughs = sorted(v for v in collection.distinct('borough', {'year': year}) if isinstance(v, str))
+    selected_vehicles = st.multiselect('Vehicle types', vehicles, default=vehicles)
+    selected_boroughs = st.multiselect('Pickup boroughs', boroughs, default=boroughs)
+    pipeline = demand_pipeline(year, selected_vehicles, selected_boroughs)
+    records = list(collection.aggregate(pipeline, allowDiskUse=True)) if pipeline else []
+except Exception as exc:
+    st.error(f'Could not query demand: {exc}')
+    st.stop()
+if not records:
+    st.info('No rows match the selected filters.')
+    st.stop()
+
+frame = pd.DataFrame(records)
+st.metric('Trips in selected data', f"{int(frame['trips'].sum()):,}")
+monthly = frame.groupby('month', as_index=False)['trips'].sum()
+st.plotly_chart(px.bar(monthly, x='month', y='trips', title='Trips by month'), use_container_width=True)
+hourly = frame.groupby(['month', 'hour'])['trips'].sum().unstack(fill_value=0)
+st.plotly_chart(px.imshow(hourly, aspect='auto', labels={'x': 'Hour', 'y': 'Month', 'color': 'Trips'},
+                         title='Demand by month and pickup hour'), use_container_width=True)
+by_borough = frame.groupby('borough', as_index=False)['trips'].sum().sort_values('trips', ascending=False)
+st.plotly_chart(px.bar(by_borough, x='borough', y='trips', title='Trips by pickup borough'), use_container_width=True)
