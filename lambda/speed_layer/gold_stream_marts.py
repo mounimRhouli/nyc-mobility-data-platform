@@ -17,7 +17,7 @@ from pymongo.errors import BulkWriteError
 
 from src.spark_utils import get_spark, read_mongo
 from core.config.settings import settings
-from core.storage.mongo_client import get_mongo_client
+from core.storage.mongo_client import get_client
 
 # ── Polling interval ─────────────────────────────────────────────────────────
 # How often this notebook polls Silver for new 2026 records.
@@ -235,7 +235,7 @@ def poll_and_aggregate(spark, db, dim_zone, last_processed_ts):
 print('poll_and_aggregate() defined.')
 
 # ── Ensure indexes for fast upserts ──────────────────────────────────────────
-client = get_mongo_client()
+client = get_client()
 db = client[settings.MONGO_DB_GOLD_STREAM]
 
 INDEX_KEYS = ['vehicle_type', 'year', 'month', 'day', 'hour', 'pickup_zone_id']

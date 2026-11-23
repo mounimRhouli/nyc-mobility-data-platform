@@ -19,7 +19,7 @@ from functools import reduce
 
 from src.spark_utils import get_spark, read_mongo
 from core.config.settings import settings
-from core.storage.mongo_client import get_mongo_client
+from core.storage.mongo_client import get_client
 
 # ── Config ────────────────────────────────────────────────────────────────────
 MODELS_DIR          = Path('/home/jovyan/work/data/models')
@@ -166,7 +166,7 @@ def poll_and_infer(spark, db, last_processed_ts):
 print('poll_and_infer() defined.')
 
 # ── Ensure TTL index for anomalies (optional: auto-delete after 7 days) ──
-client = get_mongo_client()
+client = get_client()
 db = client[settings.MONGO_DB_GOLD_STREAM]
 
 db['stream_mart_anomalies'].create_index(

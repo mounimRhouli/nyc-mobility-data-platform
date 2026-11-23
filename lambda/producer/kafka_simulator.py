@@ -37,11 +37,7 @@ print(f"Kafka bootstrap : {KAFKA_BOOTSTRAP}")
 print(f"Target vehicles : {target_vehicles}")
 print(f"Batch size      : {BATCH_SIZE:,} records")
 print(f"Delay           : {DELAY_SECONDS}s between batches")
-print(f"Max records     : {'All' if MAX_RECORDS is None else MAX_RECORDS:,}")
-
-# Install kafka-python if not already present in the container
-import subprocess
-subprocess.run([sys.executable, "-m", "pip", "install", "kafka-python", "-q"], check=True)
+print(f"Max records     : {MAX_RECORDS if MAX_RECORDS is not None else 'All'}")
 
 from kafka import KafkaProducer
 from kafka.admin import KafkaAdminClient, NewTopic
@@ -94,7 +90,8 @@ print(f"? KafkaProducer connected to {KAFKA_BOOTSTRAP}")
 def stream_vehicle(vt):
     topic = topic_map[vt]
     raw_dir = settings.RAW_DIR / vt
-    files_2026 = sorted(raw_dir.glob(f"{vt}_tripdata_{YEAR_2026}-*.parquet"))
+    file_prefix = "fhvhv" if vt == "hvfhv" else vt
+    files_2026 = sorted(raw_dir.glob(f"{file_prefix}_tripdata_{YEAR_2026}-*.parquet"))
     
     if not files_2026:
         print(f"[{vt.upper()}] No 2026 Parquet files found. Skipping.")

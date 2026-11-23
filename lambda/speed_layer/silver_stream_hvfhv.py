@@ -301,3 +301,8 @@ print(f"✓ Streaming DataFrame created from topic '{KAFKA_TOPIC}'")
 print(f"  Schema: {df_stream.schema.simpleString()}")
 print(f"  isStreaming: {df_stream.isStreaming}")
 
+
+# Start the query and keep the service alive; checkpoint state survives restarts.
+from src.streaming import start_query
+query = start_query(df_stream, process_batch, CHECKPOINT_PATH, TRIGGER_INTERVAL)
+query.awaitTermination()
