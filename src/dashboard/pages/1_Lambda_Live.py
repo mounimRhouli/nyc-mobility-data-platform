@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 from pymongo import MongoClient
 
 st.set_page_config(
-    page_title="Lambda Live — 2026 Speed Layer",
+    page_title="TLC Replay Analytics",
     page_icon="⚡",
     layout="wide",
 )
@@ -118,7 +118,7 @@ COLOR_MAP = {
 st.markdown("""
 <div class="live-header">
     <span class="pulse"></span>
-    ⚡ Lambda Live Dashboard — 2026 (Speed Layer)
+    ⚡ TLC Replay Dashboard
 </div>
 """, unsafe_allow_html=True)
 st.caption(f"Auto-refreshes every 10 seconds · {datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
@@ -155,38 +155,37 @@ def render():
     df_anom   = load_anomalies(db)
     df_audit  = load_pipeline_runs(audit_db)
 
+    # Show only the configured replay year when the mart exposes it.
+    year = int(os.getenv("TLC_STREAM_YEAR", "2026"))
+    if not df_demand.empty and "stream_year" in df_demand:
+        df_demand = df_demand[df_demand["stream_year"] == year]
+    if not df_fin.empty and "stream_year" in df_fin:
+        df_fin = df_fin[df_fin["stream_year"] == year]
+    if not df_anom.empty and "stream_year" in df_anom:
+        df_anom = df_anom[df_anom["stream_year"] == year]
+
     # Apply vehicle type filter
     if not df_demand.empty and vt_filter:
         df_demand = df_demand[df_demand["vehicle_type"].isin(vt_filter)]
     if not df_fin.empty and vt_filter:
         df_fin = df_fin[df_fin["vehicle_type"].isin(vt_filter)]
+    if not df_anom.empty and vt_filter and "vehicle_type" in df_anom:
+        df_anom = df_anom[df_anom["vehicle_type"].isin(vt_filter)]
 
     with placeholder.container():
-        # ── Fetch Historical Totals (Batch Layer) ──────────────────────────────
-        try:
-            hist_demand_docs = list(client["tlc_gold"]["mart_demand_volume"].find({}, {"_id": 0, "total_trips": 1}))
-            hist_fin_docs = list(client["tlc_gold"]["mart_financial_performance"].find({}, {"_id": 0, "total_revenue": 1, "total_tips": 1}))
-            
-            hist_trips = sum(d.get("total_trips", 0) for d in hist_demand_docs)
-            hist_revenue = sum(d.get("total_revenue", 0) for d in hist_fin_docs)
-            hist_tips = sum(d.get("total_tips", 0) for d in hist_fin_docs)
-        except Exception:
-            hist_trips, hist_revenue, hist_tips = 0, 0, 0
-
-        # ── Global KPIs (Lambda = Batch + Speed) ──────────────────────────────
-        st.markdown('<div class="section-title">📊 Global KPIs — Lambda Unified (Batch 19-25 + Live 2026)</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">Replay KPIs</div>', unsafe_allow_html=True)
+        st.caption(f"Replayed TLC data for {year}; figures are not combined with batch data.")
         kc1, kc2, kc3, kc4, kc5 = st.columns(5)
 
         live_trips   = int(df_demand["total_trips"].sum())   if not df_demand.empty else 0
         live_revenue = float(df_fin["total_revenue"].sum())  if not df_fin.empty else 0.0
         live_tips    = float(df_fin["total_tips"].sum())      if not df_fin.empty else 0.0
         
-        lambda_trips = hist_trips + live_trips
-        lambda_revenue = hist_revenue + live_revenue
-        lambda_tips = hist_tips + live_tips
+        lambda_trips = live_trips
+        lambda_revenue = live_revenue
+        lambda_tips = live_tips
         
         total_anom    = len(df_anom)
-        anom_rate     = (total_anom / live_trips * 100) if live_trips > 0 else 0.0
 
         # Pipeline throughput from audit
         if not df_audit.empty:
@@ -203,29 +202,29 @@ def render():
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-value">{lambda_trips / 1e6:.1f}M</div>
-                <div class="kpi-label">Total Viajes (All-Time)</div>
-                <div class="kpi-delta">+{live_trips:,} live</div>
+                <div class="kpi-label">Replayed trips</div>
+                <div class="kpi-delta">Replayed records</div>
             </div>""", unsafe_allow_html=True)
         with kc2:
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-value">${lambda_revenue / 1e9:.2f}B</div>
-                <div class="kpi-label">Ingresos (All-Time)</div>
-                <div class="kpi-delta">+${live_revenue:,.0f} live</div>
+                <div class="kpi-label">Replay revenue</div>
+                <div class="kpi-delta">Replayed records</div>
             </div>""", unsafe_allow_html=True)
         with kc3:
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-value">${lambda_tips / 1e6:.1f}M</div>
-                <div class="kpi-label">Propinas (All-Time)</div>
-                <div class="kpi-delta">+${live_tips:,.0f} live</div>
+                <div class="kpi-label">Replay tips</div>
+                <div class="kpi-delta">Replayed records</div>
             </div>""", unsafe_allow_html=True)
         with kc4:
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-value" style="color:#ef4444">{total_anom:,}</div>
-                <div class="kpi-label">Anomalías Detectadas (Live)</div>
-                <div class="kpi-delta">{anom_rate:.2f}% tasa</div>
+                <div class="kpi-label">Anomalies detected</div>
+                <div class="kpi-delta">Latest 200 records at most</div>
             </div>""", unsafe_allow_html=True)
         with kc5:
             st.markdown(f"""
@@ -236,7 +235,7 @@ def render():
             </div>""", unsafe_allow_html=True)
 
         # ── Demand over time ──────────────────────────────────────────────────
-        st.markdown('<div class="section-title">📈 Demanda por Hora — 2026</div>', unsafe_allow_html=True)
+        st.markdown('<div class="section-title">📈 Demand by hour</div>', unsafe_allow_html=True)
 
         if not df_demand.empty and {"year","month","day","hour","total_trips"}.issubset(df_demand.columns):
             df_time = df_demand.copy()
@@ -253,7 +252,7 @@ def render():
                 hourly, x="dt", y="total_trips", color="vehicle_type",
                 color_discrete_map=COLOR_MAP,
                 labels={"dt": "Hora", "total_trips": "Viajes", "vehicle_type": "Vehículo"},
-                title="Viajes por hora — 2026 en vivo",
+                title="Replayed trips by hour",
             )
             fig.update_layout(**PLOTLY_LAYOUT)
             fig.update_traces(line=dict(width=2.5))
@@ -280,7 +279,7 @@ def render():
                 st.markdown('<div class="no-data">Sin datos financieros aún.</div>', unsafe_allow_html=True)
 
         with col_b:
-            st.markdown('<div class="section-title">🗺️ Top 10 Zonas por Viajes (2026)</div>', unsafe_allow_html=True)
+            st.markdown('<div class="section-title">🗺️ Top 10 zones by replayed trips</div>', unsafe_allow_html=True)
             if not df_demand.empty and "zone_name" in df_demand.columns:
                 top_zones = (
                     df_demand.groupby("zone_name")["total_trips"]

@@ -18,6 +18,11 @@ x-lambda-base: &lambda-base
     SPARK_DRIVER_MEMORY: "2g"
     SPARK_EXECUTOR_MEMORY: "2g"
     KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    TLC_STREAM_YEAR: ${TLC_STREAM_YEAR:-2026}
+    KAFKA_TOPIC_YELLOW: ${KAFKA_TOPIC_YELLOW:-}
+    KAFKA_TOPIC_GREEN: ${KAFKA_TOPIC_GREEN:-}
+    KAFKA_TOPIC_FHV: ${KAFKA_TOPIC_FHV:-}
+    KAFKA_TOPIC_HVFHV: ${KAFKA_TOPIC_HVFHV:-}
     KAFKA_TOPIC_YELLOW_2026: tlc-yellow-2026
     KAFKA_TOPIC_GREEN_2026:  tlc-green-2026
     KAFKA_TOPIC_FHV_2026:    tlc-fhv-2026
@@ -213,6 +218,7 @@ services:
       SPARK_EXECUTOR_MEMORY: ${SPARK_EXECUTOR_MEMORY:-8g}
       # Kafka bootstrap — accessible internally via the tlc_network
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      TLC_STREAM_YEAR: ${TLC_STREAM_YEAR:-2026}
       KAFKA_TOPIC_YELLOW_2026: tlc-yellow-2026
       KAFKA_TOPIC_GREEN_2026:  tlc-green-2026
     networks:
@@ -220,7 +226,6 @@ services:
     deploy:
       resources:
         limits:
-          cpus: '24'
           memory: 18G
         reservations:
           cpus: '4'

@@ -78,7 +78,7 @@ Open <http://localhost:8501>. The **Pipeline quality and health** page shows up 
 
 ### Simulated streaming
 
-Download a specific set of source files before starting the replay. For the current replay scripts, use 2026 data (the downloader can select other years, but the replay pipeline is not yet configurable):
+Download a specific set of source files before starting the replay. Set `TLC_STREAM_YEAR` in `.env`, then download the matching source files. For example, for 2026:
 
 ```powershell
 docker compose exec jupyter-pyspark python lambda/producer/download_stream_data.py --year 2026 --months 1 --vehicles yellow
@@ -86,7 +86,7 @@ docker compose exec jupyter-pyspark python lambda/producer/download_stream_data.
 
 The downloader skips existing files; add `--overwrite` to replace them after a successful download. It exits with a nonzero status if a requested file cannot be downloaded.
 
-See [lambda/README.md](lambda/README.md) for the replay producer and individual consumers. The scripts are configured around 2026 data and require downloaded files, Kafka, MongoDB, and appropriate Spark dependencies. They simulate real-time events from historical files. Start individual services only after preparing their input data, for example:
+See [lambda/README.md](lambda/README.md) for the replay producer and individual consumers. Set `TLC_STREAM_YEAR` in `.env` to select the source year. The services require downloaded files, Kafka, MongoDB, and appropriate Spark dependencies. They simulate real-time events from historical files. Start individual services only after preparing their input data, for example:
 
 ```powershell
 docker compose up -d lambda-silver-yellow lambda-simulator

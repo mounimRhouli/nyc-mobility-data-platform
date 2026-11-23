@@ -22,18 +22,20 @@ from src.transformations.tlc_rules import (
 from src.transformations.enrichment import load_zone_lookup, enrich_trip_locations
 from src.transformations.schema import build_yellow_silver
 from core.config.settings import settings
+from src.replay_config import stream_year, topic_for
 from core.storage.mongo_client import get_audit_db
 
 # ── Kafka configuration ───────────────────────────────────────────────────────
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
-KAFKA_TOPIC     = os.getenv("KAFKA_TOPIC_YELLOW_2026",  "tlc-yellow-2026")
 VEHICLE_TYPE    = "yellow"
+STREAM_YEAR     = stream_year()
+KAFKA_TOPIC     = topic_for(VEHICLE_TYPE, STREAM_YEAR)
 
 # ── Checkpoint — critical for exactly-once and safe restarts ──────────────────
 # This path persists across notebook restarts.
 # Delete this folder only if you want to reprocess from the beginning.
 CHECKPOINT_BASE = "/home/jovyan/work/data/checkpoints"
-CHECKPOINT_PATH = f"{CHECKPOINT_BASE}/silver_stream_{VEHICLE_TYPE}_2026"
+CHECKPOINT_PATH = f"{CHECKPOINT_BASE}/silver_stream_{VEHICLE_TYPE}_{STREAM_YEAR}"
 
 # ── Streaming trigger ─────────────────────────────────────────────────────────
 # processingTime: how often Spark polls Kafka for new records
@@ -294,9 +296,9 @@ df_stream = (
     .option("startingOffsets", STARTING_OFFSETS)
     .option("maxOffsetsPerTrigger", MAX_OFFSETS_PER_TRIGGER)
     .option("kafka.group.id", "tlc_silver_consumer")
-    # Fault tolerance: don't fail if topic doesn't exist yet
+    # Fail if Kafka no longer retains the checkpointed offsets.
     .option("kafka.max.poll.records", "1000")
-    .option("failOnDataLoss", "false")
+    .option("failOnDataLoss", "true")
     .load()
 )
 

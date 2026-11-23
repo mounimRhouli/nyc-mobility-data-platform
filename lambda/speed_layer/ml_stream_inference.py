@@ -19,11 +19,12 @@ from functools import reduce
 
 from src.spark_utils import get_spark, read_mongo
 from core.config.settings import settings
+from src.replay_config import stream_year
 from core.storage.mongo_client import get_client
 
 # ── Config ────────────────────────────────────────────────────────────────────
 MODELS_DIR          = Path('/home/jovyan/work/data/models')
-STREAM_YEAR         = 2026
+STREAM_YEAR         = stream_year()
 POLL_INTERVAL_SECONDS = 30
 SILVER_COLLECTIONS  = ['trips_yellow', 'trips_green', 'trips_fhv', 'trips_hvfhv']
 
@@ -184,7 +185,7 @@ print('Indexes ready for stream_mart_anomalies.')
 
 if __name__ == "__main__":
     # ── Main polling loop ─────────────────────────────────────────────────────────
-    last_processed_ts = '2026-01-01T00:00:00'
+    last_processed_ts = '1970-01-01T00:00:00'
     poll_count = 0
     
     print('Starting ML Stream Inference polling loop...')

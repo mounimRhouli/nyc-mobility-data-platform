@@ -16,6 +16,7 @@ from pyspark.sql import functions as F
 from src.spark_utils import get_spark, read_mongo
 from src.stream_marts import upsert_demand, upsert_financials
 from core.config.settings import settings
+from src.replay_config import stream_year
 from core.storage.mongo_client import get_client
 
 # ── Polling interval ─────────────────────────────────────────────────────────
@@ -23,7 +24,7 @@ from core.storage.mongo_client import get_client
 POLL_INTERVAL_SECONDS = 30
 
 # ── Only process 2026 data (Speed Layer scope) ───────────────────────────────
-STREAM_YEAR = 2026
+STREAM_YEAR = stream_year()
 
 # ── Silver collections to poll ───────────────────────────────────────────────
 SILVER_COLLECTIONS = ['trips_yellow', 'trips_green', 'trips_fhv', 'trips_hvfhv']
@@ -168,7 +169,7 @@ if __name__ == "__main__":
     # ── Main polling loop ─────────────────────────────────────────────────────────
     # Start watermark from the beginning of 2026 on first run.
     # Subsequent runs will pick up from the last high-watermark.
-    last_processed_ts = '2026-01-01T00:00:00'
+    last_processed_ts = f'{STREAM_YEAR}-01-01T00:00:00'
     poll_count = 0
     
     print(f'Starting Gold Stream polling loop...')

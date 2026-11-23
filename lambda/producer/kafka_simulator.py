@@ -7,6 +7,7 @@ sys.path.insert(0, "/home/jovyan/work")
 import os
 from pathlib import Path
 from core.config.settings import settings
+from src.replay_config import stream_year, topic_for
 import concurrent.futures
 
 # -- Kafka configuration -------------------------------------------------------
@@ -16,7 +17,7 @@ KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP_SERVERS", "kafka:9092")
 BATCH_SIZE      = 500     # records per Kafka send batch
 DELAY_SECONDS   = 0.3     # pause between batches (visual streaming effect)
 MAX_RECORDS     = None    # None = send all; set an int to cap for quick demos
-YEAR_2026       = 2026
+YEAR_2026       = stream_year()
 
 VEHICLES = ["yellow", "green", "fhv", "hvfhv"]
 VEHICLE_TYPE = "all"
@@ -24,12 +25,7 @@ if len(sys.argv) > 1:
     VEHICLE_TYPE = sys.argv[1].lower()
     
 # -- Select topic by vehicle type ----------------------------------------------
-topic_map = {
-    "yellow": os.getenv("KAFKA_TOPIC_YELLOW_2026", "tlc-yellow-2026"),
-    "green":  os.getenv("KAFKA_TOPIC_GREEN_2026",  "tlc-green-2026"),
-    "fhv":    os.getenv("KAFKA_TOPIC_FHV_2026",    "tlc-fhv-2026"),
-    "hvfhv":  os.getenv("KAFKA_TOPIC_HVFHV_2026",  "tlc-hvfhv-2026"),
-}
+topic_map = {vehicle: topic_for(vehicle, YEAR_2026) for vehicle in VEHICLES}
 
 target_vehicles = VEHICLES if VEHICLE_TYPE == "all" else [VEHICLE_TYPE]
 
@@ -94,7 +90,7 @@ def stream_vehicle(vt):
     files_2026 = sorted(raw_dir.glob(f"{file_prefix}_tripdata_{YEAR_2026}-*.parquet"))
     
     if not files_2026:
-        print(f"[{vt.upper()}] No 2026 Parquet files found. Skipping.")
+        print(f"[{vt.upper()}] No {YEAR_2026} Parquet files found. Skipping.")
         return 0, 0
 
     total_sent = 0

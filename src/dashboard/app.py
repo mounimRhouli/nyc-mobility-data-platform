@@ -39,15 +39,13 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # ── Header ────────────────────────────────────────────────────────────────────
-st.markdown('<div class="main-title">🚕 NYC TLC Real-Time Analytics</div>', unsafe_allow_html=True)
-st.markdown('<div class="subtitle">Lambda Architecture · Speed Layer (2026)</div>', unsafe_allow_html=True)
+st.markdown('<div class="main-title">🚕 NYC Mobility Analytics</div>', unsafe_allow_html=True)
+st.markdown('<div class="subtitle">Historical batch data · Simulated streaming replay</div>', unsafe_allow_html=True)
 
 st.markdown("""
 <div class="page-card">
     <h3>⚡ Lambda Live Dashboard <span class="badge-live">SPEED LAYER</span></h3>
-    <p>Visualización en tiempo real del tráfico de Nueva York (2026). Monitorea viajes, 
-    ingresos y anomalías detectadas por Machine Learning (Isolation Forest) mientras Kafka produce datos en vivo. 
-    Selecciona la página en el menú lateral para iniciar.</p>
+    <p>Replay historical TLC files through Kafka and explore trip demand and pipeline quality. Select a page in the sidebar to begin.</p>
 </div>
 """, unsafe_allow_html=True)
 
@@ -60,7 +58,7 @@ st.markdown("""
   ↓ <br>
   Silver Streams × 4 → tlc_silver → Gold Stream Marts + ML Inference → tlc_gold_stream<br>
   ↓ <br>
-  Streamlit: Combina datos históricos (Power BI/tlc_gold) con la inyección en vivo.
+  Streamlit: Combina datos históricos (Power BI/tlc_gold) con datos históricos reproducidos.
 </code>
 </div>
 """, unsafe_allow_html=True)
