@@ -10,13 +10,14 @@ build/
 
 # Environments
 .env
-.venv/
+.venv*/
 venv/
 env/
 
 # Data (large files managed outside version control)
 data/raw/
 data/audit/
+data/checkpoints/
 data/models/
 data/.state.json
 logs/
