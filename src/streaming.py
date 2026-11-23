@@ -1,4 +1,4 @@
-﻿"""Shared helpers for starting streaming queries."""
+"""Shared helpers for starting streaming queries."""
 
 def start_query(stream, process_batch, checkpoint_path, trigger_interval):
     """Start and return a checkpointed foreachBatch query."""
@@ -6,3 +6,17 @@ def start_query(stream, process_batch, checkpoint_path, trigger_interval):
             .option("checkpointLocation", str(checkpoint_path))
             .trigger(processingTime=trigger_interval)
             .start())
+
+
+def with_event_id(df, vehicle_type):
+    """Use stable source position, or Kafka position for older messages."""
+    from pyspark.sql import functions as F
+    source_id = F.sha2(F.concat_ws("|", F.lit(vehicle_type),
+                                   F.col("_stream_meta.source_file"),
+                                   F.col("_stream_meta.source_row").cast("string")), 256)
+    kafka_id = F.sha2(F.concat_ws("|", F.col("_kafka_topic"),
+                                  F.col("_kafka_partition").cast("string"),
+                                  F.col("_kafka_offset").cast("string")), 256)
+    return df.withColumn("_event_id", F.when(
+        F.col("_stream_meta.source_file").isNotNull() &
+        F.col("_stream_meta.source_row").isNotNull(), source_id).otherwise(kafka_id))

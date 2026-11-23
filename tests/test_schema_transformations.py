@@ -123,6 +123,13 @@ class TestBuildYellowSilver:
 
         return apply_quality_flags(df, YELLOW_RULES)
 
+    def test_stream_event_id_survives_silver_transformation(self, yellow_silver_df):
+        import pyspark.sql.functions as F
+        from src.transformations.schema import build_yellow_silver
+        source = yellow_silver_df.withColumn("_event_id", F.lit("event-123"))
+        silver = build_yellow_silver(source, "run-001")
+        assert silver.select("_id").first()["_id"] == "event-123"
+
     def test_build_yellow_silver_has_datetimes_struct(self, yellow_silver_df):
         from src.transformations.schema import build_yellow_silver
         silver = build_yellow_silver(yellow_silver_df, "run-001")

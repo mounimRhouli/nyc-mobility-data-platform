@@ -79,6 +79,7 @@ def build_yellow_silver(df: DataFrame, run_id: str) -> DataFrame:
     has_flags = "quality_flags" in df.columns
 
     silver = df.select(
+        *([F.col("_event_id").alias("_id")] if "_event_id" in df.columns else []),
         # ── Identifiers ──────────────────────────────────────────────────────
         F.col("VendorID").cast("int").alias("vendor_id"),
 
@@ -170,6 +171,7 @@ def build_green_silver(df: DataFrame, run_id: str) -> DataFrame:
     has_flags = "quality_flags" in df.columns
 
     silver = df.select(
+        *([F.col("_event_id").alias("_id")] if "_event_id" in df.columns else []),
         F.col("VendorID").cast("int").alias("vendor_id"),
 
         F.struct(
@@ -251,6 +253,7 @@ def build_fhv_silver(df: DataFrame, run_id: str) -> DataFrame:
     has_flags = "quality_flags" in df.columns
 
     silver = df.select(
+        *([F.col("_event_id").alias("_id")] if "_event_id" in df.columns else []),
         F.lit(None).cast("int").alias("vendor_id"),
 
         F.struct(
@@ -343,6 +346,7 @@ def build_hvfhv_silver(df: DataFrame, run_id: str) -> DataFrame:
     math_congestion = F.coalesce(safe_congestion, F.lit(0.0))
 
     silver = df.select(
+        *([F.col("_event_id").alias("_id")] if "_event_id" in df.columns else []),
         F.lit(None).cast("int").alias("vendor_id"),
 
         F.struct(

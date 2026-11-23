@@ -64,6 +64,7 @@ print(f"Spark UI: http://localhost:4060")
 STREAM_META_SCHEMA = T.StructType([
     T.StructField("produced_at",  T.StringType(),  True),
     T.StructField("source_file",  T.StringType(),  True),
+    T.StructField("source_row",   T.LongType(),    True),
     T.StructField("vehicle_type", T.StringType(),  True),
     T.StructField("batch_id",     T.IntegerType(), True),
 ])
@@ -142,11 +143,16 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
                 F.col("value").cast("string"),
                 HVFHV_RECORD_SCHEMA
             ).alias("data"),
+            F.col("topic").alias("_kafka_topic"),
             F.col("partition").alias("_kafka_partition"),
             F.col("offset").alias("_kafka_offset"),
         )
         .select("data.*", "_kafka_partition", "_kafka_offset")
     )
+
+    # Stable source identity survives replays; older messages use Kafka position.
+    from src.streaming import with_event_id
+    parsed_df = with_event_id(parsed_df, VEHICLE_TYPE)
 
     # Cast ISO datetime strings → Spark timestamps
     parsed_df = (
@@ -170,7 +176,7 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
     ).drop("_stream_meta")
 
     # Drop Kafka internal columns before quality checks
-    parsed_df = parsed_df.drop("_kafka_partition", "_kafka_offset")
+    parsed_df = parsed_df.drop("_kafka_topic", "_kafka_partition", "_kafka_offset")
 
     # Count bronze-equivalent records (SAFE: batch_df is static)
     records_in = parsed_df.count()
@@ -223,6 +229,7 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
                 seen_cols.add(c.lower())
         
         quarantine_df_mapped = rejected_df.select(
+            F.col("_event_id").alias("_id"),
             F.current_timestamp().alias("quarantined_at"),
             F.lit(stream_run_id).alias("silver_run_id"),
             F.lit(stream_run_id).alias("bronze_run_id"),

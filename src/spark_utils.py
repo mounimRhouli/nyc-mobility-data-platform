@@ -220,7 +220,9 @@ def write_mongo(
         df.write
         .format("mongodb")
         .option("connection.uri", uri)
-        .option("ordered", "false")          # Unordered bulk insert para maxima velocidad
+        .option("operationType", "replace")  # Stable _id values allow idempotent replay
+        .option("upsertDocument", "true")
+        .option("ordered", "false")          # Unordered bulk writes
         .option("maxBatchSize", "2048")      # Reducido de 100000 para evitar OOM
         .mode(mode)
         .save()

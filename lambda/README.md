@@ -12,7 +12,7 @@ While the historical batch processing (the Medallion Architecture for 2019–202
 
 ### `speed_layer/`
 - **`silver_stream_*.py`**: Four PySpark Structured Streaming consumers (one for each vehicle type). They subscribe to the Kafka topics, apply the same data quality rules as the batch Bronze layer, and stream valid records into the `tlc_silver` MongoDB database.
-- **`gold_stream_marts.py`**: A PySpark micro-batch polling script that reads newly arrived validated records from `tlc_silver` and performs *Upsert* operations into `tlc_gold_stream`. It maintains real-time KPIs (demand and financials).
+- **`gold_stream_marts.py`**: A PySpark micro-batch polling script that reads newly arrived validated records from `tlc_silver` and performs *Upsert* operations into `tlc_gold_stream`. It periodically recomputes demand and financial KPIs from the yearly Silver snapshot and replaces matching Gold records. This demo approach can be expensive and does not remove groups deleted from Silver; a restart or replay eventually recomputes existing groups, but readers may see partial updates while a poll is in progress.
 - **`ml_stream_inference.py`**: A PySpark micro-batch script that applies pre-trained Machine Learning models (Isolation Forest for anomaly detection) on the incoming stream. It writes anomalies to `tlc_gold_stream`.
 
 ## How to Run the Lambda Architecture
@@ -51,3 +51,9 @@ python lambda/cleanup_2026_stream.py
 ```
 After running it, your Lambda Live dashboard will drop back to zero live records, ready for a fresh start.
 
+
+## Replay identity and limitations
+
+The producer assigns a row number within each source file. Consumers use the vehicle type, file name and row number as a stable event identifier; older messages without row numbers fall back to Kafka topic, partition and offset. Silver and quarantine writes use MongoDB replacement upserts by `_id`. The same file must retain the same row order and contents: revised files need a versioned identity or a controlled rebuild. Resetting or recreating Kafka topics can reuse offsets for older-format events.
+
+The Gold snapshot job is a demo, not a transactional or incremental materialization: it scans the year on each poll, does not remove groups deleted from Silver, and the two output collections can temporarily reflect different polls. Its behavior for restart, concurrent ingestion, and existing pre-change data must be verified on the target deployment. The inference job requires a separately trained compatible per-trip model; the existing zone-level model is incompatible.

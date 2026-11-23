@@ -113,10 +113,11 @@ def stream_vehicle(vt):
             batch = records[i : i + BATCH_SIZE]
             batch_num += 1
             
-            for record in batch:
+            for row_offset, record in enumerate(batch, start=i):
                 record["_stream_meta"] = {
                     "produced_at":  datetime.datetime.utcnow().isoformat(),
                     "source_file":  parquet_file.name,
+                    "source_row":   row_offset,
                     "vehicle_type": vt,
                     "batch_id":     batch_num,
                 }

@@ -12,10 +12,9 @@ import uuid
 
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
-from pymongo import MongoClient, UpdateOne
-from pymongo.errors import BulkWriteError
 
 from src.spark_utils import get_spark, read_mongo
+from src.stream_marts import upsert_demand, upsert_financials
 from core.config.settings import settings
 from core.storage.mongo_client import get_client
 
@@ -42,131 +41,43 @@ print(f'Spark {spark.version} ready.')
 dim_zone = read_mongo(spark, settings.MONGO_DB_GOLD, 'dim_zone').cache()
 print(f'dim_zone loaded: {dim_zone.count()} zones')
 
-def upsert_demand(db, rows):
-    """
-    Upsert demand KPIs into stream_mart_demand.
-    Uses $inc to accumulate counts across polls (additive semantics).
-    Key: (vehicle_type, year, month, day, hour, pickup_zone_id)
-    """
-    if not rows:
-        return 0
-    ops = []
-    for r in rows:
-        key = {
-            'vehicle_type':   r['vehicle_type'],
-            'year':           r['year'],
-            'month':          r['month'],
-            'day':            r['day'],
-            'hour':           r['hour'],
-            'pickup_zone_id': r.get('pickup_zone_id'),
-            'zone_name':      r.get('zone_name'),
-            'borough':        r.get('borough'),
-        }
-        ops.append(UpdateOne(
-            filter=key,
-            update={
-                '$inc': {
-                    'total_trips':      r['total_trips'],
-                    'total_passengers': r['total_passengers'],
-                },
-                '$set': {
-                    'avg_duration_min': r['avg_duration_min'],
-                    'updated_at':       datetime.datetime.utcnow(),
-                    'stream_year':      STREAM_YEAR,
-                }
-            },
-            upsert=True
-        ))
-    try:
-        res = db['stream_mart_demand'].bulk_write(ops, ordered=False)
-        return res.upserted_count + res.modified_count
-    except BulkWriteError as bwe:
-        print(f'  BulkWriteError (demand): {bwe.details["nInserted"]} inserted, {len(bwe.details["writeErrors"])} errors')
-        return 0
-
-
-def upsert_financials(db, rows):
-    """
-    Upsert financial KPIs into stream_mart_financials.
-    Key: (vehicle_type, year, month, day, hour, pickup_zone_id)
-    """
-    if not rows:
-        return 0
-    ops = []
-    for r in rows:
-        key = {
-            'vehicle_type':   r['vehicle_type'],
-            'year':           r['year'],
-            'month':          r['month'],
-            'day':            r['day'],
-            'hour':           r['hour'],
-            'pickup_zone_id': r.get('pickup_zone_id'),
-            'zone_name':      r.get('zone_name'),
-            'borough':        r.get('borough'),
-        }
-        ops.append(UpdateOne(
-            filter=key,
-            update={
-                '$inc': {
-                    'total_trips':   r['total_trips'],
-                    'total_revenue': r['total_revenue'],
-                    'total_tips':    r['total_tips'],
-                    'total_tolls':   r['total_tolls'],
-                },
-                '$set': {
-                    'avg_revenue_per_trip': r['avg_revenue_per_trip'],
-                    'avg_tip':              r['avg_tip'],
-                    'updated_at':           datetime.datetime.utcnow(),
-                    'stream_year':          STREAM_YEAR,
-                }
-            },
-            upsert=True
-        ))
-    try:
-        res = db['stream_mart_financials'].bulk_write(ops, ordered=False)
-        return res.upserted_count + res.modified_count
-    except BulkWriteError as bwe:
-        print(f'  BulkWriteError (financials): {len(bwe.details["writeErrors"])} errors')
-        return 0
-
-
 print('Upsert functions defined.')
 
 def poll_and_aggregate(spark, db, dim_zone, last_processed_ts):
     """
-    One polling cycle: reads new 2026 Silver records added since last_processed_ts,
-    calculates aggregations, and upserts them into tlc_gold_stream.
+    Recompute absolute yearly Silver aggregates and replace matching Gold rows.
 
-    Returns the new high-watermark timestamp.
+    A repeated poll converges to the same totals. Deleted groups are not removed.
+    Returns the completion timestamp for display only.
     """
     from functools import reduce
     poll_start = datetime.datetime.utcnow()
 
+    # Recompute absolute totals rather than adding increments. Repeating a poll or
+    # restarting cannot add the same rows twice. This is intentionally a simple,
+    # bounded-year demo strategy; large deployments need incremental state.
+    silver_db = get_client()[settings.MONGO_DB_SILVER]
+    existing = set(silver_db.list_collection_names())
     dfs = []
     for coll in SILVER_COLLECTIONS:
-        try:
-            df = read_mongo(spark, settings.MONGO_DB_SILVER, coll)
-            # Filter only 2026 records ingested since last poll
-            df = df.filter(
-                (F.col('_meta.source_year') == STREAM_YEAR) &
-                (F.col('_meta.processed_at') > F.lit(last_processed_ts).cast('timestamp'))
-            )
-            dfs.append(df)
-        except Exception as e:
-            print(f'  ✗ Could not read {coll}: {e}')
+        if coll not in existing:
+            continue
+        df = read_mongo(spark, settings.MONGO_DB_SILVER, coll)
+        dfs.append(df.filter(F.col('_meta.source_year') == STREAM_YEAR))
 
     if not dfs:
         print('  No Silver collections available.')
         return last_processed_ts
 
-    unified = reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs)
+    unified = reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs).cache()
     total_new = unified.count()
 
     if total_new == 0:
-        print(f'  No new 2026 records since {last_processed_ts}. Waiting...')
+        unified.unpersist()
+        print('  No records available for this year.')
         return last_processed_ts
 
-    print(f'  New records found: {total_new:,}')
+    print(f'  Records in snapshot: {total_new:,}')
 
     # Enrich with time columns and zone info
     enriched = (
@@ -220,9 +131,10 @@ def poll_and_aggregate(spark, db, dim_zone, last_processed_ts):
     fin_rows    = [r.asDict() for r in fin_agg]
 
     # ── Upsert into tlc_gold_stream ───────────────────────────────────────────
-    n_demand = upsert_demand(db, demand_rows)
-    n_fin    = upsert_financials(db, fin_rows)
+    n_demand = upsert_demand(db, demand_rows, STREAM_YEAR)
+    n_fin    = upsert_financials(db, fin_rows, STREAM_YEAR)
 
+    unified.unpersist()
     poll_end = datetime.datetime.utcnow()
     duration = (poll_end - poll_start).total_seconds()
     print(f'  Demand upserts  : {n_demand:,}')
