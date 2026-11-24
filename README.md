@@ -103,6 +103,16 @@ python -m pytest
 
 Spark tests require a compatible Java and PySpark installation; some integration tests may require external services. See [pytest.ini](pytest.ini) and the tests for markers and prerequisites.
 
+## Reconcile batch and replay counts
+
+Once both marts have been populated from the same source period and vehicle, compare hourly pickup-zone trip counts:
+
+```powershell
+python src/analytics/reconcile_demand.py --year 2025 --month 1 --vehicle yellow --output reconciliation.csv
+```
+
+The report contains differing groups and exits with status 1 when differences are found. It requires rows on both sides and refuses to overwrite the report. Compare equivalent source data and scope; a partially replayed month, existing duplicate data, or differences in processing can legitimately produce mismatches. This report checks trip counts only, not financials or individual records.
+
 ## Local read-only API
 
 With MongoDB running and the Gold demand mart populated, start the local development API from the project root:
