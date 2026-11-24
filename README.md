@@ -103,6 +103,16 @@ python -m pytest
 
 Spark tests require a compatible Java and PySpark installation; some integration tests may require external services. See [pytest.ini](pytest.ini) and the tests for markers and prerequisites.
 
+## Local read-only API
+
+With MongoDB running and the Gold demand mart populated, start the local development API from the project root:
+
+```powershell
+python -m src.api.server
+```
+
+Visit `http://127.0.0.1:8088/health` or query `http://127.0.0.1:8088/v1/demand?year=2025&vehicle=yellow&borough=Manhattan`. The demand endpoint returns monthly/hourly counts for one year, vehicle type, and borough. Set `API_PORT` to change its port. It binds only to localhost and has no authentication; it is not configured for public deployment.
+
 ## Forecast baseline
 
 Evaluate a weekly seasonal baseline on an hourly CSV containing `timestamp` and `trips` columns:
