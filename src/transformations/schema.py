@@ -236,6 +236,13 @@ def build_green_silver(df: DataFrame, run_id: str) -> DataFrame:
     return silver
 
 
+def normalize_fhv_fields(df: DataFrame) -> DataFrame:
+    """Map TLC FHV source field casing to the shared Silver conventions."""
+    return (df.withColumnRenamed('dropOff_datetime', 'dropoff_datetime')
+              .withColumnRenamed('PUlocationID', 'PULocationID')
+              .withColumnRenamed('DOlocationID', 'DOLocationID'))
+
+
 def build_fhv_silver(df: DataFrame, run_id: str) -> DataFrame:
     """
     Transform a For-Hire Vehicle (FHV) Bronze DataFrame into the Silver schema.
@@ -414,7 +421,7 @@ def build_hvfhv_silver(df: DataFrame, run_id: str) -> DataFrame:
         # HVFHV specific fields
         F.col("hvfhs_license_num").alias("hvfhs_license_num"),
         F.col("dispatching_base_num").alias("dispatching_base_num"),
-        F.col("originating_base_num").alias("originating_base_num"),
+        _safe_col(df, "originating_base_num", "string").alias("originating_base_num"),
         F.col("driver_pay").alias("driver_pay"),
     )
 

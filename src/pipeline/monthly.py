@@ -27,7 +27,7 @@ from src.replay_config import VEHICLES
 from src.spark_utils import get_spark, read_parquet, write_mongo
 from src.transformations.enrichment import enrich_trip_locations
 from src.transformations.schema import (build_yellow_silver, build_green_silver,
-                                         build_fhv_silver, build_hvfhv_silver)
+                                         build_fhv_silver, build_hvfhv_silver, normalize_fhv_fields)
 from src.transformations.tlc_rules import (YELLOW_RULES, GREEN_RULES, FHV_RULES, HVFHV_RULES,
                                              apply_quality_flags, route_quarantine)
 
@@ -106,6 +106,8 @@ def process_month(spark, client, source, lookup, vehicle, year, month):
         write_mongo(data.withColumn('_id', F.col('_event_id')), bronze_db, f'{vehicle}_raw', num_rows=input_count)
         flagged = apply_quality_flags(data, RULES[vehicle])
         valid, rejected = route_quarantine(flagged)
+        if vehicle == 'fhv':
+            valid = normalize_fhv_fields(valid)
         valid_count = valid.count()
         rejected_count = rejected.count()
         zones = spark.read.option('header', 'true').option('inferSchema', 'true').csv(str(lookup))

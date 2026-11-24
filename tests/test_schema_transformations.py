@@ -219,3 +219,13 @@ class TestPaymentTypeMap:
     def test_payment_type_keys_are_valid_range(self):
         from src.transformations.schema import PAYMENT_TYPE_MAP
         assert set(PAYMENT_TYPE_MAP.keys()) == {1, 2, 3, 4, 5, 6}
+
+
+def test_fhv_rules_then_normalization_preserve_valid_trips(sample_fhv_raw_df):
+    from src.transformations.schema import normalize_fhv_fields
+    from src.transformations.tlc_rules import FHV_RULES, apply_quality_flags, route_quarantine
+    valid, rejected = route_quarantine(apply_quality_flags(sample_fhv_raw_df, FHV_RULES))
+    normalized = normalize_fhv_fields(valid)
+    assert normalized.count() == 1
+    assert rejected.count() == 3
+    assert {'dropoff_datetime', 'PULocationID', 'DOLocationID'}.issubset(normalized.columns)

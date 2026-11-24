@@ -20,7 +20,7 @@ from src.transformations.tlc_rules import (
     FHV_RULES, apply_quality_flags, route_quarantine
 )
 from src.transformations.enrichment import load_zone_lookup, enrich_trip_locations
-from src.transformations.schema import build_fhv_silver
+from src.transformations.schema import build_fhv_silver, normalize_fhv_fields
 from core.config.settings import settings
 from src.replay_config import stream_year, topic_for
 from core.storage.mongo_client import get_audit_db
@@ -130,11 +130,8 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
     # Cast ISO datetime strings → Spark timestamps and normalize names
     parsed_df = (
         parsed_df
-        .withColumnRenamed("dropOff_datetime", "dropoff_datetime")
-        .withColumnRenamed("PUlocationID", "PULocationID")
-        .withColumnRenamed("DOlocationID", "DOLocationID")
-        .withColumn("pickup_datetime",  F.to_timestamp("pickup_datetime"))
-        .withColumn("dropoff_datetime", F.to_timestamp("dropoff_datetime"))
+        .withColumn("pickup_datetime", F.to_timestamp("pickup_datetime"))
+        .withColumn("dropOff_datetime", F.to_timestamp("dropOff_datetime"))
     )
 
     # ── Step 3: Inject Bronze-equivalent _meta from _stream_meta ───────────────
@@ -174,6 +171,9 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
 
     print(f"  Valid     : {records_valid:,}")
     print(f"  Rejected  : {records_rejected:,}  ({quar_rate:.2f}% quarantine rate)")
+
+    # FHV rules use TLC source casing; the shared Silver schema uses canonical names.
+    valid_df = normalize_fhv_fields(valid_df)
 
     # ── Step 6: Enrich valid records with zone metadata ────────────────────────
     if records_valid > 0:

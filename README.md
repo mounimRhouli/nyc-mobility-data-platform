@@ -90,7 +90,7 @@ For an independently managed one-month path through Bronze, Silver, quarantine, 
 docker compose exec jupyter-pyspark python -m src.pipeline.monthly --year 2025 --month 1 --vehicle yellow
 ```
 
-The command downloads the requested file and taxi-zone lookup if absent. Use `--source` and `--lookup` for existing files inside the container; the source filename must match the TLC naming convention. Supported vehicle arguments are `yellow`, `green`, `fhv`, and `hvfhv`. This implementation has been exercised end to end with a synthetic Yellow Taxi fixture; validate other vehicle schemas and a small real month before relying on them.
+The command downloads the requested file and taxi-zone lookup if absent. Use `--source` and `--lookup` for existing files inside the container; the source filename must match the TLC naming convention. Supported vehicle arguments are `yellow`, `green`, `fhv`, and `hvfhv`. The managed path has been tested with synthetic fixtures for all four vehicle types and a 1,000-row sample of January 2025 Yellow Taxi data. Validate a small real sample for each vehicle and period before relying on a full run.
 
 Outputs are kept separate from the notebook pipeline in `tlc_batch_bronze`, `tlc_batch_silver`, `tlc_batch_gold`, and `tlc_batch_audit`. The Gold output is a demand-count mart, not all the original Gold marts. The dashboard can select the managed Gold and audit datasets. Processing uses a fixed New York Spark session timezone; check your source timestamps and daylight-saving behavior for your analysis.
 
