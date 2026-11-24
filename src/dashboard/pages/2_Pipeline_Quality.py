@@ -20,8 +20,11 @@ def mongo_client():
                        authSource=os.getenv('MONGO_AUTH_DB', 'admin'),
                        serverSelectionTimeoutMS=3000)
 
+source_name = st.selectbox('Audit dataset', ['Notebook and replay', 'Managed monthly'])
+database_name = (os.getenv('MONGO_DB_AUDIT', 'tlc_audit') if source_name == 'Notebook and replay'
+                 else os.getenv('BATCH_DB_AUDIT', 'tlc_batch_audit'))
 try:
-    db = mongo_client()[os.getenv('MONGO_DB_AUDIT', 'tlc_audit')]
+    db = mongo_client()[database_name]
     docs = list(db.pipeline_runs.find({}, {'_id': 0}).sort('start_time', -1).limit(200))
 except Exception as exc:
     st.error(f'Could not load audit records: {exc}')

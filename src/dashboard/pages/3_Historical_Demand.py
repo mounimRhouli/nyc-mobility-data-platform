@@ -1,4 +1,4 @@
-﻿"""Historical demand analytics from Gold aggregates."""
+"""Historical demand analytics from Gold aggregates."""
 import os
 
 import pandas as pd
@@ -21,8 +21,11 @@ def mongo_client():
                        authSource=os.getenv('MONGO_AUTH_DB', 'admin'),
                        serverSelectionTimeoutMS=3000)
 
+source_name = st.selectbox('Gold dataset', ['Notebook Gold', 'Managed monthly Gold'])
+database_name = (os.getenv('MONGO_DB_GOLD', 'tlc_gold') if source_name == 'Notebook Gold'
+                 else os.getenv('BATCH_DB_GOLD', 'tlc_batch_gold'))
 try:
-    collection = mongo_client()[os.getenv('MONGO_DB_GOLD', 'tlc_gold')]['mart_demand_volume']
+    collection = mongo_client()[database_name]['mart_demand_volume']
     years = sorted(value for value in collection.distinct('year') if isinstance(value, int))
 except Exception as exc:
     st.error(f'Could not load the demand mart: {exc}')

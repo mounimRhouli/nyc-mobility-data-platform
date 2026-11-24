@@ -76,6 +76,30 @@ docker compose exec jupyter-pyspark streamlit run src/dashboard/app.py --server.
 
 Open <http://localhost:8501>. The **Pipeline quality and health** page shows up to 200 recent audit records and their individual quality checks. The **Historical taxi demand** page filters and aggregates the Gold demand mart by year, vehicle type, and pickup borough. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
 
+### Managed monthly batch
+
+For an independently managed one-month path through Bronze, Silver, quarantine, and a demand mart, start the core services and run:
+
+```powershell
+docker compose exec jupyter-pyspark python -m src.pipeline.monthly --year 2025 --month 1 --vehicle yellow
+```
+
+The command downloads the requested file and taxi-zone lookup if absent. Use `--source` and `--lookup` for existing files inside the container; the source filename must match the TLC naming convention. Supported vehicle arguments are `yellow`, `green`, `fhv`, and `hvfhv`. This implementation has been exercised end to end with a synthetic Yellow Taxi fixture; validate other vehicle schemas and a small real month before relying on them.
+
+Outputs are kept separate from the notebook pipeline in `tlc_batch_bronze`, `tlc_batch_silver`, `tlc_batch_gold`, and `tlc_batch_audit`. The Gold output is a demand-count mart, not all the original Gold marts. The dashboard can select the managed Gold and audit datasets. Processing uses a fixed New York Spark session timezone; check your source timestamps and daylight-saving behavior for your analysis.
+
+A MongoDB manifest claims each vehicle/month and records a signature of the source, lookup, and pipeline format. Completed matching runs are skipped, and failed runs with unchanged inputs can be retried using deterministic row IDs. A changed source or lookup is refused and needs a reviewed rebuild in a separate namespace. A process killed while marked RUNNING requires operator review before recovery. Writes across collections are not transactional, so partial outputs may be visible during a run or failure. The row identity step uses a distributed shuffle and may be costly on large files; completed manifests also do not detect later manual deletion of output data.
+
+To run selected vehicles for a specific month, or to prepare a command for an external scheduler:
+
+```powershell
+docker compose exec jupyter-pyspark python -m src.pipeline.schedule --year 2025 --month 1 --vehicle yellow green
+# Omit year and month to attempt the month two months before the current date.
+docker compose exec jupyter-pyspark python -m src.pipeline.schedule --vehicle yellow --lag-months 2
+```
+
+The wrapper retries failed vehicle commands once by default and returns a nonzero status if any still fail. TLC availability can vary; a lag is a scheduling assumption, not a guarantee that the file is available. Configure an external scheduler separately after verifying the command and resource requirements.
+
 ### Simulated streaming
 
 Download a specific set of source files before starting the replay. Set `TLC_STREAM_YEAR` in `.env`, then download the matching source files. For example, for 2026:
