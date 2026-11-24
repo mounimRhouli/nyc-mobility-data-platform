@@ -92,7 +92,7 @@ See [lambda/README.md](lambda/README.md) for the replay producer and individual 
 docker compose up -d lambda-silver-yellow lambda-simulator
 ```
 
-Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming Gold needs the zone dimension. ML inference requires a model trained on the exact per-trip feature contract in the inference script; the existing anomaly notebook trains a zone-aggregate model and is not compatible. The service rejects incompatible or unnamed feature contracts.
+Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming Gold needs the zone dimension. ML inference requires a model trained on the exact per-trip feature contract in the inference script; the existing anomaly notebook trains a zone-aggregate model and is not compatible. The service rejects incompatible or unnamed feature contracts. Its polling and anomaly writes are not yet restart-safe and should be treated as experimental.
 
 ## Tests
 
@@ -132,6 +132,16 @@ python src/analytics/evaluate_forecast.py hourly_demand.csv --test-start 2025-10
 ```
 
 Use one consistent time basis (prefer UTC), one row per hour, and include at least seven days before the holdout. The report gives mean absolute error and coverage. It is a rolling evaluation: once a holdout hour has occurred, its observed value can be used to predict an hour one week later. This establishes a baseline; it does not yet evaluate the existing SARIMA notebook against the same holdout.
+
+## Train a trip-level anomaly model
+
+The existing zone-level model is not compatible with trip-level streaming inference. To train a separate model, prepare a CSV with `timestamp`, `fare_amount`, `trip_distance`, `duration_min`, `tip_amount`, `total_amount`, and `passenger_count`. Timestamps should be UTC; missing numeric values are filled with zero, matching the current inference behavior.
+
+```powershell
+python src/analytics/train_trip_anomaly.py trips.csv --train-until 2025-10-01T00:00:00Z --output-dir data/models/trip-v1
+```
+
+The output directory must be new. It contains a model, scaler, and metadata with the source checksum, feature order, cutoff, library version, and holdout anomaly rate. Anomaly rate is a descriptive metric, not proof of accuracy or fraud. To use these files in Compose, set `ML_MODELS_DIR=/home/jovyan/work/data/models/trip-v1` in `.env`. Only load model files from sources you trust. The streaming inference polling path remains experimental and is not yet safe against every restart or late-arrival scenario.
 
 ## Optional weather enrichment
 

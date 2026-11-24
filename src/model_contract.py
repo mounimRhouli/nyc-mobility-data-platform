@@ -1,4 +1,7 @@
-﻿"""Validation of feature contracts for inference."""
+"""Validation of feature contracts for inference."""
+
+
+TRIP_FEATURES = ["fare_amount", "trip_distance", "duration_min", "tip_amount", "total_amount", "passenger_count"]
 
 
 def validate_feature_contract(scaler, expected):

@@ -23,16 +23,13 @@ from src.replay_config import stream_year
 from core.storage.mongo_client import get_client
 
 # ── Config ────────────────────────────────────────────────────────────────────
-MODELS_DIR          = Path('/home/jovyan/work/data/models')
+MODELS_DIR          = Path(os.getenv('ML_MODELS_DIR', '/home/jovyan/work/data/models'))
 STREAM_YEAR         = stream_year()
 POLL_INTERVAL_SECONDS = 30
 SILVER_COLLECTIONS  = ['trips_yellow', 'trips_green', 'trips_fhv', 'trips_hvfhv']
 
 # Features expected by Isolation Forest
-IF_FEATURES = [
-    'fare_amount', 'trip_distance', 'duration_min',
-    'tip_amount', 'total_amount', 'passenger_count',
-]
+from src.model_contract import TRIP_FEATURES as IF_FEATURES, validate_feature_contract
 
 print('Imports OK.')
 print(f'Models dir: {MODELS_DIR}')
@@ -42,7 +39,6 @@ isolation_forest = joblib.load(MODELS_DIR / 'isolation_forest_anomaly.pkl')
 anomaly_scaler   = joblib.load(MODELS_DIR / 'anomaly_scaler.pkl')
 
 # Reject a zone-aggregate model used with unrelated per-trip inputs.
-from src.model_contract import validate_feature_contract
 validate_feature_contract(anomaly_scaler, IF_FEATURES)
 
 print(f'Isolation Forest loaded  : contamination={isolation_forest.contamination}')
