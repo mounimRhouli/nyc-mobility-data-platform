@@ -80,7 +80,7 @@ def run_inference(df_pd: pd.DataFrame) -> pd.DataFrame:
     missing = [name for name in IF_FEATURES if name not in df_pd.columns]
     if missing:
         raise ValueError(f"Missing inference features: {missing}")
-    X = df_pd[IF_FEATURES].fillna(0)
+    X = df_pd[IF_FEATURES].replace([np.inf, -np.inf], np.nan).fillna(0)
 
     X_scaled = anomaly_scaler.transform(X)
     scores   = isolation_forest.decision_function(X_scaled)   # higher = more normal

@@ -40,6 +40,14 @@ def train_trip_model(frame, train_until, contamination=0.05):
                            'holdout_anomaly_rate': float((predictions == -1).mean())}
 
 
+def file_checksum(path):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv_file', type=Path)
@@ -47,16 +55,14 @@ def main():
     parser.add_argument('--output-dir', required=True, type=Path, help='New model directory; must not exist')
     parser.add_argument('--contamination', type=float, default=0.05)
     args = parser.parse_args()
+    digest = file_checksum(args.csv_file)
     frame = pd.read_csv(args.csv_file)
     model, scaler, metrics = train_trip_model(frame, args.train_until, args.contamination)
+    if file_checksum(args.csv_file) != digest:
+        raise RuntimeError('Training source changed during processing')
     args.output_dir.mkdir(parents=True, exist_ok=False)
     joblib.dump(model, args.output_dir / 'isolation_forest_anomaly.pkl')
     joblib.dump(scaler, args.output_dir / 'anomaly_scaler.pkl')
-    checksum = hashlib.sha256()
-    with args.csv_file.open('rb') as source:
-        for block in iter(lambda: source.read(1024 * 1024), b''):
-            checksum.update(block)
-    digest = checksum.hexdigest()
     metadata = {'model_type': 'trip_isolation_forest', 'features': TRIP_FEATURES,
                 'train_until': args.train_until, 'contamination': args.contamination,
                 'source_sha256': digest, 'trained_at_utc': datetime.now(timezone.utc).isoformat(),
