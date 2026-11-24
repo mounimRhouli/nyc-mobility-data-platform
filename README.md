@@ -163,6 +163,8 @@ python -m src.api.server
 
 Visit `http://127.0.0.1:8088/health` or query `http://127.0.0.1:8088/v1/demand?year=2025&vehicle=yellow&borough=Manhattan`. The demand endpoint returns monthly/hourly counts for one year, vehicle type, and borough. Set `API_PORT` to change its port. It binds only to localhost and has no authentication; it is not configured for public deployment.
 
+`GET /v1/zones` returns up to 300 records from the Gold `dim_zone` collection, when that dimension has been populated. `GET /v1/quality/runs?limit=20` returns recent audit runs (limit 1?100). Set `MONGO_DB_GOLD` and `MONGO_DB_AUDIT` to select the databases; for the managed monthly pipeline use its configured batch database names. Empty collections return an empty list. Invalid parameters return HTTP 400 and database failures return HTTP 503.
+
 ## Forecast baseline
 
 Evaluate a weekly seasonal baseline on an hourly CSV containing `timestamp` and `trips` columns:

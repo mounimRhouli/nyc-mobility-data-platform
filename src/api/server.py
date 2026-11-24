@@ -48,6 +48,34 @@ def make_handler(client):
                 except Exception:
                     return self.respond(503, {'status': 'unavailable'})
                 return self.respond(200, {'status': 'ok'})
+            if path.path == '/v1/zones':
+                if path.query:
+                    return self.respond(400, {'error': 'No query parameters are supported'})
+                try:
+                    db = client[os.getenv('MONGO_DB_GOLD', 'tlc_gold')]
+                    rows = list(db['dim_zone'].find({}, {'_id': 0, 'zone_id': 1, 'zone_name': 1,
+                                                         'borough': 1}).sort('zone_id', 1).limit(300))
+                except Exception:
+                    return self.respond(503, {'error': 'Zone data unavailable'})
+                return self.respond(200, {'data': rows})
+            if path.path == '/v1/quality/runs':
+                params = parse_qs(path.query, keep_blank_values=True)
+                try:
+                    if set(params) - {'limit'} or any(len(values) != 1 for values in params.values()):
+                        raise ValueError
+                    limit = int(params.get('limit', ['20'])[0])
+                    if not 1 <= limit <= 100:
+                        raise ValueError
+                except ValueError:
+                    return self.respond(400, {'error': 'limit must be an integer from 1 to 100'})
+                try:
+                    db = client[os.getenv('MONGO_DB_AUDIT', 'tlc_audit')]
+                    fields = {'_id': 0, 'execution_id': 1, 'pipeline_name': 1, 'status': 1,
+                              'start_time': 1, 'duration_seconds': 1, 'output_summary': 1}
+                    rows = list(db['pipeline_runs'].find({}, fields).sort('start_time', -1).limit(limit))
+                except Exception:
+                    return self.respond(503, {'error': 'Audit data unavailable'})
+                return self.respond(200, {'data': rows})
             if path.path != '/v1/demand':
                 return self.respond(404, {'error': 'Not found'})
             try:
