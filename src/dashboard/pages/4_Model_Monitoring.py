@@ -34,8 +34,8 @@ st.caption(f"Model {report.get('model_version', 'unknown')} · updated {report.g
 features = pd.DataFrame(report.get('features') or [])
 if not features.empty:
     if features['review'].any():
-        st.warning('At least one feature mean is three or more training standard deviations from its training mean. Review the data and model.')
+        st.warning('At least one feature mean is three or more training scaler units from its training mean. Review the data and model.')
     st.dataframe(features, use_container_width=True, hide_index=True)
 else:
     st.info('No feature metrics were recorded.')
-st.caption('Missing inputs are counted before the model fills them with zero. A mean shift is a review signal, not proof of drift or a reason to retrain automatically.')
+st.caption('Missing inputs are counted before the model fills them with zero. A mean shift is a review signal, not proof of drift or a reason to retrain automatically. The scaler uses a fallback scale of 1 for constant training features.')
