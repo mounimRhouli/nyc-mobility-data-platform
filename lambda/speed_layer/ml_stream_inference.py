@@ -23,6 +23,7 @@ from src.spark_utils import get_spark, read_mongo
 from core.config.settings import settings
 from src.replay_config import stream_year
 from src.anomaly_store import replace_predictions
+from src.analytics.model_monitor import FeatureMonitor
 from core.storage.mongo_client import get_client
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -126,20 +127,23 @@ def poll_and_infer(spark, db, last_processed_ts):
         F.col('datetimes.pickup').alias('pickup_dt'),
         F.col('locations.pickup.zone_id').alias('pickup_zone_id'),
         F.col('locations.pickup.borough').alias('borough'),
-        F.coalesce(F.col('financials.fare_amount'), F.lit(0.0)).alias('fare_amount'),
-        F.coalesce(F.col('financials.tip_amount'), F.lit(0.0)).alias('tip_amount'),
-        F.coalesce(F.col('financials.total_amount'), F.lit(0.0)).alias('total_amount'),
-        F.coalesce(F.col('metrics.distance_miles'), F.lit(0.0)).alias('trip_distance'),
-        F.coalesce(F.col('datetimes.duration_minutes'), F.lit(0.0)).alias('duration_min'),
-        F.coalesce(F.col('metrics.passenger_count'), F.lit(0)).alias('passenger_count'),
+        F.col('financials.fare_amount').alias('fare_amount'),
+        F.col('financials.tip_amount').alias('tip_amount'),
+        F.col('financials.total_amount').alias('total_amount'),
+        F.col('metrics.distance_miles').alias('trip_distance'),
+        F.col('datetimes.duration_minutes').alias('duration_min'),
+        F.col('metrics.passenger_count').alias('passenger_count'),
     )
     iterator = projected.toLocalIterator()
     processed = anomalies = 0
+    monitor = FeatureMonitor(IF_FEATURES, anomaly_scaler)
     while True:
         chunk = list(islice(iterator, 1000))
         if not chunk:
             break
-        result = run_inference(pd.DataFrame([row.asDict() for row in chunk]))
+        input_frame = pd.DataFrame([row.asDict() for row in chunk])
+        monitor.update(input_frame)
+        result = run_inference(input_frame)
         result['pickup_dt'] = result['pickup_dt'].astype(str)
         result['processed_at'] = result['processed_at'].astype(str)
         result['detected_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
@@ -149,6 +153,13 @@ def poll_and_infer(spark, db, last_processed_ts):
         processed += len(records)
         anomalies += int(result['is_anomaly'].sum())
     poll_end = datetime.datetime.utcnow()
+    if processed:
+        db['stream_model_monitor'].replace_one(
+            {'_id': f'{MODEL_VERSION}:{STREAM_YEAR}'},
+            {'_id': f'{MODEL_VERSION}:{STREAM_YEAR}', 'model_version': MODEL_VERSION,
+             'stream_year': STREAM_YEAR, 'updated_at': poll_end,
+             'records_scored': processed, 'anomaly_rate': anomalies / processed,
+             'features': monitor.report()}, upsert=True)
     print(f'  Scored {processed:,} trips; {anomalies:,} flagged. '
           f'Poll duration: {(poll_end - poll_start).total_seconds():.1f}s')
     return poll_end.isoformat()
