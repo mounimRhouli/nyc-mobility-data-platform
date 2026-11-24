@@ -371,3 +371,15 @@ class TestRuleModules:
         empty_df = spark.createDataFrame([], sample_yellow_raw_df.schema)
         # No debe lanzar excepción
         print_rejection_summary(empty_df)
+
+
+def test_quality_reason_records_first_failed_rule(spark):
+    from pyspark.sql import functions as F
+    from src.transformations.tlc_rules import Rule, apply_quality_flags
+    df = spark.createDataFrame([(0,)], ['value'])
+    rules = [Rule('first', 'first failure', lambda _: F.lit(False)),
+             Rule('second', 'second failure', lambda _: F.lit(False))]
+    row = apply_quality_flags(df, rules).select('_rejection_reason', 'quality_flags').first()
+    assert row['_rejection_reason'] == 'first failure'
+    assert not row['quality_flags']['first']
+    assert not row['quality_flags']['second']

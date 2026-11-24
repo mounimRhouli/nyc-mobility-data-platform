@@ -307,7 +307,7 @@ def apply_quality_flags(
         flag_columns.append(passes.alias(rule.name))
         is_valid_expr = is_valid_expr & passes
         # reason_expr captures the FIRST failing rule
-        reason_expr = F.when(~passes, F.lit(rule.description)).otherwise(reason_expr)
+        reason_expr = F.coalesce(reason_expr, F.when(~passes, F.lit(rule.description)))
 
     df = (
         df
