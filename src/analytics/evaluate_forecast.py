@@ -14,12 +14,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv_file', type=Path, help='CSV with timestamp and trips columns')
     parser.add_argument('--test-start', required=True, help='ISO timestamp marking the holdout start')
+    parser.add_argument('--compare-sarima', action='store_true', help='compare fixed-origin SARIMA and weekly baseline')
     args = parser.parse_args()
     with args.csv_file.open(encoding='utf-8-sig', newline='') as source:
         rows = list(csv.DictReader(source))
-    report = weekly_naive_backtest(
-        [(datetime.fromisoformat(row['timestamp']), float(row['trips'])) for row in rows],
-        datetime.fromisoformat(args.test_start))
+    observations = [(datetime.fromisoformat(row['timestamp']), float(row['trips'])) for row in rows]
+    cutoff = datetime.fromisoformat(args.test_start)
+    if args.compare_sarima:
+        from src.analytics.compare_forecasts import compare_forecasts
+        report = compare_forecasts(observations, cutoff)
+        print(json.dumps(report, indent=2))
+        return 0
+    report = weekly_naive_backtest(observations, cutoff)
     print(json.dumps({key: value for key, value in report.items() if key != 'results'}, indent=2))
     return 0 if report['predictions'] else 1
 

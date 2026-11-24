@@ -155,7 +155,7 @@ Evaluate a weekly seasonal baseline on an hourly CSV containing `timestamp` and 
 python src/analytics/evaluate_forecast.py hourly_demand.csv --test-start 2025-10-01T00:00:00
 ```
 
-Use one consistent time basis (prefer UTC), one row per hour, and include at least seven days before the holdout. The report gives mean absolute error and coverage. It is a rolling evaluation: once a holdout hour has occurred, its observed value can be used to predict an hour one week later. This establishes a baseline; it does not yet evaluate the existing SARIMA notebook against the same holdout.
+Use one consistent time basis (prefer UTC), one row per hour, and include at least seven days before the holdout. The report gives mean absolute error and coverage. It is a rolling evaluation: once a holdout hour has occurred, its observed value can be used to predict an hour one week later. Add `--compare-sarima` to fit a SARIMA model before the cutoff and compare its fixed-origin holdout MAE with a fixed-origin weekly baseline. The comparison requires a continuous hourly series with at least 168 training hours and reports whether optimization converged. This is a single holdout, not a rolling backtest or proof of forecasting performance.
 
 ## Train a trip-level anomaly model
 
