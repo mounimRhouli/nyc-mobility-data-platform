@@ -104,7 +104,15 @@ docker compose exec jupyter-pyspark python -m src.pipeline.schedule --year 2025 
 docker compose exec jupyter-pyspark python -m src.pipeline.schedule --vehicle yellow --lag-months 2
 ```
 
-The wrapper retries failed vehicle commands once by default and returns a nonzero status if any still fail. TLC availability can vary; a lag is a scheduling assumption, not a guarantee that the file is available. Configure an external scheduler separately after verifying the command and resource requirements.
+The wrapper retries failed vehicle commands once by default and returns a nonzero status if any still fail. TLC availability can vary; a lag is a scheduling assumption, not a guarantee that the file is available.
+
+An **optional** scheduler service checks hourly and starts the managed batch after day 15 at 04:00 UTC by default, for the month two months earlier and Yellow Taxi only. Configure `BATCH_SCHEDULE_DAY` (1?28), `BATCH_SCHEDULE_HOUR_UTC`, `BATCH_LAG_MONTHS`, and `BATCH_VEHICLES` in `.env`, then explicitly enable it:
+
+```powershell
+docker compose --profile batch up -d batch-scheduler
+```
+
+It retries failed months on later checks and uses the manifest to avoid repeating completed inputs. It only targets the current lagged month; use the explicit month command for backfills. Review data volumes and resource requirements before enabling it. A killed run left in RUNNING state requires operator review.
 
 ### Simulated streaming
 

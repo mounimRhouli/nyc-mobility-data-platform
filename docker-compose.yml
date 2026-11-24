@@ -21,6 +21,10 @@ x-lambda-base: &lambda-base
     TLC_STREAM_YEAR: ${TLC_STREAM_YEAR:-2026}
     TLC_REPLAY_VEHICLE: ${TLC_REPLAY_VEHICLE:-all}
     ML_MODELS_DIR: ${ML_MODELS_DIR:-/home/jovyan/work/data/models}
+    BATCH_SCHEDULE_DAY: ${BATCH_SCHEDULE_DAY:-15}
+    BATCH_SCHEDULE_HOUR_UTC: ${BATCH_SCHEDULE_HOUR_UTC:-4}
+    BATCH_LAG_MONTHS: ${BATCH_LAG_MONTHS:-2}
+    BATCH_VEHICLES: ${BATCH_VEHICLES:-yellow}
     KAFKA_TOPIC_YELLOW: ${KAFKA_TOPIC_YELLOW:-}
     KAFKA_TOPIC_GREEN: ${KAFKA_TOPIC_GREEN:-}
     KAFKA_TOPIC_FHV: ${KAFKA_TOPIC_FHV:-}
@@ -232,6 +236,12 @@ services:
   # ==============================================================================
   # -- LAMBDA SPEED LAYER SERVICES (Real-time Streaming) -------------------------
   # ==============================================================================
+  batch-scheduler:
+    <<: *lambda-base
+    profiles: ["batch"]
+    container_name: tlc_batch_scheduler
+    command: ["python", "-m", "src.pipeline.daemon"]
+
   lambda-simulator:
     profiles: ["streaming"]
     <<: *lambda-base
