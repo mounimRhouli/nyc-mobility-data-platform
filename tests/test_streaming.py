@@ -38,3 +38,29 @@ def test_source_row_identity_survives_replay_at_new_kafka_offset(spark):
     ids = [r['_event_id'] for r in with_event_id(spark.createDataFrame(rows), 'yellow').collect()]
     assert ids[0] == ids[1]
     assert ids[0] != ids[2]
+
+
+def test_kafka_batch_waits_for_acknowledgments():
+    from src.streaming import send_confirmed_batch
+    calls = []
+    class Future:
+        def get(self, timeout):
+            calls.append(timeout)
+    class Producer:
+        def send(self, **kwargs):
+            return Future()
+    assert send_confirmed_batch(Producer(), 'topic', 'yellow', [{}, {}]) == 2
+    assert calls == [30, 30]
+
+
+def test_kafka_batch_surfaces_delivery_failure():
+    import pytest
+    from src.streaming import send_confirmed_batch
+    class Future:
+        def get(self, timeout):
+            raise RuntimeError('delivery failed')
+    class Producer:
+        def send(self, **kwargs):
+            return Future()
+    with pytest.raises(RuntimeError, match='delivery failed'):
+        send_confirmed_batch(Producer(), 'topic', 'yellow', [{}])

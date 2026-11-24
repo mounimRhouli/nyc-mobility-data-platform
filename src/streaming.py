@@ -20,3 +20,11 @@ def with_event_id(df, vehicle_type):
     return df.withColumn("_event_id", F.when(
         F.col("_stream_meta.source_file").isNotNull() &
         F.col("_stream_meta.source_row").isNotNull(), source_id).otherwise(kafka_id))
+
+
+def send_confirmed_batch(producer, topic, vehicle, records, timeout=30):
+    """Wait for Kafka acknowledgments; propagate send or delivery failures."""
+    futures = [producer.send(topic=topic, key=vehicle, value=record) for record in records]
+    for future in futures:
+        future.get(timeout=timeout)
+    return len(futures)

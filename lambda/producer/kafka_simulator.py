@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from core.config.settings import settings
 from src.replay_config import stream_year, topic_for
+from src.streaming import send_confirmed_batch
 import concurrent.futures
 
 # -- Kafka configuration -------------------------------------------------------
@@ -20,7 +21,7 @@ MAX_RECORDS     = None    # None = send all; set an int to cap for quick demos
 YEAR_2026       = stream_year()
 
 VEHICLES = ["yellow", "green", "fhv", "hvfhv"]
-VEHICLE_TYPE = "all"
+VEHICLE_TYPE = os.getenv("TLC_REPLAY_VEHICLE", "all").lower()
 if len(sys.argv) > 1:
     VEHICLE_TYPE = sys.argv[1].lower()
     
@@ -90,8 +91,7 @@ def stream_vehicle(vt):
     files_2026 = sorted(raw_dir.glob(f"{file_prefix}_tripdata_{YEAR_2026}-*.parquet"))
     
     if not files_2026:
-        print(f"[{vt.upper()}] No {YEAR_2026} Parquet files found. Skipping.")
-        return 0, 0
+        raise FileNotFoundError(f"No {YEAR_2026} Parquet files for {vt} in {raw_dir}")
 
     total_sent = 0
     total_errors = 0
@@ -117,13 +117,10 @@ def stream_vehicle(vt):
                     "vehicle_type": vt,
                     "batch_id":     batch_num,
                 }
-                try:
-                    producer.send(topic=topic, key=vt, value=record)
-                    total_sent += 1
-                except Exception as exc:
-                    total_errors += 1
-            producer.flush()
-            
+            # Only count messages confirmed by Kafka. A failed batch stops the
+            # producer; stable source identities make reruns safe for Silver.
+            total_sent += send_confirmed_batch(producer, topic, vt, batch)
+
             elapsed = time.time() - stream_start
             rec_per_s = total_sent / elapsed if elapsed > 0 else 0
             
@@ -140,6 +137,7 @@ def stream_vehicle(vt):
 if __name__ == "__main__":
     global_start = time.time()
     
+    failed = False
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(target_vehicles)) as executor:
         futures = {executor.submit(stream_vehicle, vt): vt for vt in target_vehicles}
         for future in concurrent.futures.as_completed(futures):
@@ -147,13 +145,16 @@ if __name__ == "__main__":
             try:
                 sent, errors = future.result()
             except Exception as exc:
-                print(f"[{vt.upper()}] generated an exception: {exc}")
+                failed = True
+                print(f"[{vt.upper()}] generated an exception: {exc}", file=sys.stderr)
 
     elapsed_total = time.time() - global_start
     print(f"\n{'=' * 60}")
-    print(f"ALL STREAMING COMPLETE ({elapsed_total:.1f}s)")
+    print(f"REPLAY {'FAILED' if failed else 'COMPLETE'} ({elapsed_total:.1f}s)")
     print(f"{'=' * 60}")
     
     producer.flush(timeout=30)
     producer.close()
+    if failed:
+        raise SystemExit(1)
 
