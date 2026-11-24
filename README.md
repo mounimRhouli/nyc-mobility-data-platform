@@ -92,7 +92,7 @@ See [lambda/README.md](lambda/README.md) for the replay producer and individual 
 docker compose up -d lambda-silver-yellow lambda-simulator
 ```
 
-Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming Gold needs the zone dimension. ML inference requires a model trained on the exact per-trip feature contract in the inference script; the existing anomaly notebook trains a zone-aggregate model and is not compatible. The service rejects incompatible or unnamed feature contracts. Its polling and anomaly writes are not yet restart-safe and should be treated as experimental.
+Review the service commands and producer settings before running: the simulator handles multiple vehicle types by default. Streaming Gold needs the zone dimension. ML inference requires a model trained on the exact per-trip feature contract in the inference script; the existing anomaly notebook trains a zone-aggregate model and is not compatible. The service rejects incompatible or unnamed feature contracts. Inference rescans the selected year and replaces predictions by source and model identity. It is resource-intensive and does not remove predictions for deleted source records.
 
 ## Tests
 
@@ -141,7 +141,7 @@ The existing zone-level model is not compatible with trip-level streaming infere
 python src/analytics/train_trip_anomaly.py trips.csv --train-until 2025-10-01T00:00:00Z --output-dir data/models/trip-v1
 ```
 
-The output directory must be new. It contains a model, scaler, and metadata with the source checksum, feature order, cutoff, library version, and holdout anomaly rate. Anomaly rate is a descriptive metric, not proof of accuracy or fraud. To use these files in Compose, set `ML_MODELS_DIR=/home/jovyan/work/data/models/trip-v1` in `.env`. Only load model files from sources you trust. The streaming inference polling path remains experimental and is not yet safe against every restart or late-arrival scenario.
+The output directory must be new. It contains a model, scaler, and metadata with the source checksum, feature order, cutoff, library version, and holdout anomaly rate. Anomaly rate is a descriptive metric, not proof of accuracy or fraud. To use these files in Compose, set `ML_MODELS_DIR=/home/jovyan/work/data/models/trip-v1` in `.env`. Only load model files from sources you trust. Inference rescans the selected year in bounded driver batches and replaces predictions by source and model identity. This is expensive at scale, retains older model versions and deleted source records, and is not a transactional snapshot.
 
 ## Optional weather enrichment
 

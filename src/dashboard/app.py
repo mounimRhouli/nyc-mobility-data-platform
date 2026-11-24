@@ -79,9 +79,9 @@ try:
     try:
         gold_stream_db = client["tlc_gold_stream"]
         demand_count  = gold_stream_db["stream_mart_demand"].count_documents({})
-        anomaly_count = gold_stream_db["stream_mart_anomalies"].count_documents({})
+        anomaly_count = gold_stream_db["stream_mart_anomalies"].count_documents({"is_anomaly": True})
         st.sidebar.metric("Stream demand records", f"{demand_count:,}")
-        st.sidebar.metric("Anomalies detected",    f"{anomaly_count:,}")
+        st.sidebar.metric("Flagged predictions (all model versions)",    f"{anomaly_count:,}")
     except Exception:
         st.sidebar.info("ℹ️ Speed Layer not yet active")
 except Exception as e:

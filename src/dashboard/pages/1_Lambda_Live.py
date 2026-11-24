@@ -85,7 +85,7 @@ def load_financials(db) -> pd.DataFrame:
 
 def load_anomalies(db, limit=200) -> pd.DataFrame:
     docs = list(db["stream_mart_anomalies"].find(
-        {}, {"_id": 0}, sort=[("detected_at", -1)], limit=limit
+        {"is_anomaly": True}, {"_id": 0}, sort=[("detected_at", -1)], limit=limit
     ))
     return pd.DataFrame(docs) if docs else pd.DataFrame()
 
@@ -223,7 +223,7 @@ def render():
             st.markdown(f"""
             <div class="kpi-card">
                 <div class="kpi-value" style="color:#ef4444">{total_anom:,}</div>
-                <div class="kpi-label">Anomalies detected</div>
+                <div class="kpi-label">Flagged predictions (all models)</div>
                 <div class="kpi-delta">Latest 200 records at most</div>
             </div>""", unsafe_allow_html=True)
         with kc5:

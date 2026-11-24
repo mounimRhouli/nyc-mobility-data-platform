@@ -8,6 +8,8 @@ sys.path.insert(0, "/home/jovyan/work")
 import os
 import time
 import datetime
+import hashlib
+from itertools import islice
 import joblib
 import numpy as np
 import pandas as pd
@@ -20,6 +22,7 @@ from functools import reduce
 from src.spark_utils import get_spark, read_mongo
 from core.config.settings import settings
 from src.replay_config import stream_year
+from src.anomaly_store import replace_predictions
 from core.storage.mongo_client import get_client
 
 # ── Config ────────────────────────────────────────────────────────────────────
@@ -37,6 +40,14 @@ print(f'Models dir: {MODELS_DIR}')
 # ── Load pre-trained models (once, in driver) ──────────────────────────────
 isolation_forest = joblib.load(MODELS_DIR / 'isolation_forest_anomaly.pkl')
 anomaly_scaler   = joblib.load(MODELS_DIR / 'anomaly_scaler.pkl')
+
+# Stable model version changes whenever either model artifact changes.
+model_hash = hashlib.sha256()
+for artifact in ('isolation_forest_anomaly.pkl', 'anomaly_scaler.pkl'):
+    with (MODELS_DIR / artifact).open('rb') as source:
+        for block in iter(lambda: source.read(1024 * 1024), b''):
+            model_hash.update(block)
+MODEL_VERSION = model_hash.hexdigest()
 
 # Reject a zone-aggregate model used with unrelated per-trip inputs.
 validate_feature_contract(anomaly_scaler, IF_FEATURES)
@@ -87,39 +98,27 @@ print('run_inference() defined.')
 def poll_and_infer(spark, db, last_processed_ts):
     """
     One polling cycle:
-    1. Read new 2026 Silver records since last_processed_ts.
-    2. Apply Isolation Forest.
-    3. Write anomaly results to tlc_gold_stream.stream_mart_anomalies.
+    Rescore the configured Silver year in bounded batches and upsert by model and trip ID.
+    Deleted source records and older model versions are retained.
     """
     poll_start = datetime.datetime.utcnow()
 
+    # Full-year recomputation is intentionally simple and retry-safe for demos.
+    # For larger deployments replace it with a durable incremental design.
+    existing = set(get_client()[settings.MONGO_DB_SILVER].list_collection_names())
     dfs = []
     for coll in SILVER_COLLECTIONS:
-        try:
-            df = read_mongo(spark, settings.MONGO_DB_SILVER, coll)
-            df = df.filter(
-                (F.col('_meta.source_year') == STREAM_YEAR) &
-                (F.col('_meta.processed_at') > F.lit(last_processed_ts).cast('timestamp'))
-            )
-            dfs.append(df)
-        except Exception as e:
-            print(f'  ✗ {coll}: {e}')
-
+        if coll in existing:
+            frame = read_mongo(spark, settings.MONGO_DB_SILVER, coll)
+            dfs.append(frame.filter(F.col('_meta.source_year') == STREAM_YEAR))
     if not dfs:
         print('  No Silver collections available.')
         return last_processed_ts
 
     unified = reduce(lambda a, b: a.unionByName(b, allowMissingColumns=True), dfs)
-    total_new = unified.count()
-
-    if total_new == 0:
-        print(f'  No new records since {last_processed_ts}.')
-        return last_processed_ts
-
-    print(f'  New records for inference: {total_new:,}')
-
-    # Project only inference-relevant columns (keep it lightweight)
-    infer_df = unified.select(
+    projected = unified.select(
+        F.when(F.col('_id').isNotNull(), F.concat_ws(':', F.col('_meta.vehicle_type'),
+               F.col('_id').cast('string'))).alias('source_id'),
         F.col('_meta.vehicle_type').alias('vehicle_type'),
         F.col('_meta.run_id').alias('stream_run_id'),
         F.col('_meta.processed_at').alias('processed_at'),
@@ -127,36 +126,31 @@ def poll_and_infer(spark, db, last_processed_ts):
         F.col('datetimes.pickup').alias('pickup_dt'),
         F.col('locations.pickup.zone_id').alias('pickup_zone_id'),
         F.col('locations.pickup.borough').alias('borough'),
-        F.coalesce(F.col('financials.fare_amount'),  F.lit(0.0)).alias('fare_amount'),
-        F.coalesce(F.col('financials.tip_amount'),   F.lit(0.0)).alias('tip_amount'),
+        F.coalesce(F.col('financials.fare_amount'), F.lit(0.0)).alias('fare_amount'),
+        F.coalesce(F.col('financials.tip_amount'), F.lit(0.0)).alias('tip_amount'),
         F.coalesce(F.col('financials.total_amount'), F.lit(0.0)).alias('total_amount'),
-        F.coalesce(F.col('metrics.distance_miles'),  F.lit(0.0)).alias('trip_distance'),
+        F.coalesce(F.col('metrics.distance_miles'), F.lit(0.0)).alias('trip_distance'),
         F.coalesce(F.col('datetimes.duration_minutes'), F.lit(0.0)).alias('duration_min'),
         F.coalesce(F.col('metrics.passenger_count'), F.lit(0)).alias('passenger_count'),
-    ).toPandas()
-
-    # Run inference
-    result_pd = run_inference(infer_df)
-
-    # Only persist anomalies (reduces storage significantly)
-    anomalies = result_pd[result_pd['is_anomaly'] == True].copy()
-    anomaly_count = len(anomalies)
-    anomaly_rate  = anomaly_count / total_new * 100 if total_new > 0 else 0
-
-    print(f'  Anomalies detected : {anomaly_count:,} ({anomaly_rate:.2f}%)')
-
-    if anomaly_count > 0:
-        anomalies['pickup_dt']    = anomalies['pickup_dt'].astype(str)
-        anomalies['processed_at'] = anomalies['processed_at'].astype(str)
-        anomalies['detected_at']  = datetime.datetime.utcnow().isoformat()
-        anomalies['stream_year']  = STREAM_YEAR
-
-        records = anomalies.replace({np.nan: None}).to_dict(orient='records')
-        db['stream_mart_anomalies'].insert_many(records, ordered=False)
-        print(f'  Anomalies written to tlc_gold_stream.stream_mart_anomalies')
-
+    )
+    iterator = projected.toLocalIterator()
+    processed = anomalies = 0
+    while True:
+        chunk = list(islice(iterator, 1000))
+        if not chunk:
+            break
+        result = run_inference(pd.DataFrame([row.asDict() for row in chunk]))
+        result['pickup_dt'] = result['pickup_dt'].astype(str)
+        result['processed_at'] = result['processed_at'].astype(str)
+        result['detected_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        result['stream_year'] = STREAM_YEAR
+        records = result.replace({np.nan: None}).to_dict(orient='records')
+        replace_predictions(db['stream_mart_anomalies'], records, MODEL_VERSION)
+        processed += len(records)
+        anomalies += int(result['is_anomaly'].sum())
     poll_end = datetime.datetime.utcnow()
-    print(f'  Poll duration: {(poll_end - poll_start).total_seconds():.1f}s')
+    print(f'  Scored {processed:,} trips; {anomalies:,} flagged. '
+          f'Poll duration: {(poll_end - poll_start).total_seconds():.1f}s')
     return poll_end.isoformat()
 
 
@@ -185,7 +179,7 @@ if __name__ == "__main__":
     poll_count = 0
     
     print('Starting ML Stream Inference polling loop...')
-    print(f'Polling every {POLL_INTERVAL_SECONDS}s for new {STREAM_YEAR} Silver records.')
+    print(f'Rescoring {STREAM_YEAR} Silver records every {POLL_INTERVAL_SECONDS}s.')
     print('To stop: interrupt the kernel (■ button).')
     print('-' * 60)
     
