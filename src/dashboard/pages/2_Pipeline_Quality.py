@@ -1,4 +1,4 @@
-﻿"""Recent pipeline runs and quality checks."""
+"""Recent pipeline runs and quality checks."""
 import os
 
 import pandas as pd
@@ -44,6 +44,11 @@ cols = st.columns(3)
 cols[0].metric('Latest status', latest['status'] or 'Unknown')
 cols[1].metric('Latest run', latest['started'] or 'Unknown')
 cols[2].metric('Runs shown', len(rows))
+threshold = st.slider('Quarantine alert threshold (%)', 0.0, 100.0, 5.0, 0.5)
+if str(latest['status']).upper() in {'FAILED', 'FAILURE'}:
+    st.error('The latest selected pipeline run failed.')
+if latest['quarantine_rate'] is not None and latest['quarantine_rate'] > 0 and latest['quarantine_rate'] * 100 >= threshold:
+    st.warning(f"Latest run quarantine rate is {latest['quarantine_rate']:.2%}.")
 st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
 
 checks = []
