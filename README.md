@@ -196,11 +196,12 @@ Download hourly precipitation estimates for the Central Park area from the [Open
 ```powershell
 python src/analytics/download_weather.py --start 2025-01-01 --end 2025-01-31 --output weather.csv
 python src/analytics/join_weather.py hourly_demand.csv weather.csv demand_weather.csv
+python src/analytics/report_precipitation.py demand_weather.csv
 ```
 
 The downloader records source, requested and returned grid coordinates, units, dates, and download time in a metadata file. API precipitation describes the preceding hour; the downloader shifts its timestamp to the start of that interval in UTC. It represents total precipitation, which may include snow, not rain alone. Open-Meteo historical data includes modeled reanalysis; a single grid cell does not represent every borough.
 
-The demand CSV needs `timestamp` and `trips`; both inputs must have timezone-aware hourly timestamps. The join reports coverage, leaves missing weather blank, and refuses to overwrite its output. A precipitation/demand comparison shows association and does not establish causation. Weather data: [Open-Meteo](https://open-meteo.com/), [CC BY 4.0 attribution](https://open-meteo.com/en/license); timestamps are shifted as described above. Check the [API terms](https://open-meteo.com/en/terms) for commercial use and rate limits.
+The demand CSV needs `timestamp` and `trips`; both inputs must have timezone-aware hourly timestamps. The join reports coverage, leaves missing weather blank, and refuses to overwrite its output. The report compares wet and dry demand within matching New York weekday/hour groups, then averages those group differences equally. It is descriptive, does not adjust for every confounder, and does not establish causation. Weather data: [Open-Meteo](https://open-meteo.com/), [CC BY 4.0 attribution](https://open-meteo.com/en/license); timestamps are shifted as described above. Check the [API terms](https://open-meteo.com/en/terms) for commercial use and rate limits.
 
 ## Data and provenance
 
