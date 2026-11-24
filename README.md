@@ -51,14 +51,14 @@ Copy-Item .env.example .env
 
 Edit `.env` and set your own MongoDB credentials. The provided defaults and Jupyter token are for local development. The supplied Compose setup exposes services and is not hardened for public deployment.
 
-Start the core services explicitly. This avoids starting all streaming consumers and the BI connector before they are needed:
+Start the core services. Streaming, UI, BI, and ML services use optional Compose profiles and can also be started explicitly:
 
 ```powershell
 docker compose up -d --build mongodb kafka jupyter-pyspark
 docker compose ps
 ```
 
-Open JupyterLab at <http://localhost:8200> (the Compose file currently sets the token to `tlc2025`). MongoDB is mapped to host port `27020`, Spark UI to `4060`, and the Streamlit port to `8501`. Optional UIs can be started with `docker compose up -d mongo-express kafka-ui`; their host ports are `8082` and `8090` respectively.
+Open JupyterLab at <http://localhost:8200> (the Compose file currently sets the token to `tlc2025`). MongoDB is mapped to host port `27020`, Spark UI to `4060`, and the Streamlit port to `8501`. Optional UIs can be started with `docker compose --profile ui up -d`; their host ports are `8082` and `8090` respectively. The `streaming`, `ml`, and `bi` profiles are also optional; prepare their data, dimensions, and compatible models before starting them.
 
 ### Batch pipeline
 

@@ -72,6 +72,7 @@ services:
 
   # ── Mongo Express (Web UI) ───────────────────────────────────────────────────
   mongo-express:
+    profiles: ["ui"]
     image: mongo-express:1.0.2
     container_name: tlc_mongo_express
     restart: always
@@ -161,6 +162,7 @@ services:
   # Extremely useful for the exam demo — shows messages flowing in real time.
   # ─────────────────────────────────────────────────────────────────────────────
   kafka-ui:
+    profiles: ["ui"]
     image: provectuslabs/kafka-ui:latest
     container_name: tlc_kafka_ui
     restart: always
@@ -236,42 +238,50 @@ services:
   # -- LAMBDA SPEED LAYER SERVICES (Real-time Streaming) -------------------------
   # ==============================================================================
   lambda-simulator:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_simulator
     command: ["python", "lambda/producer/kafka_simulator.py"]
 
   lambda-silver-yellow:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_silver_yellow
     command: ["python", "lambda/speed_layer/silver_stream_yellow.py"]
 
   lambda-silver-green:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_silver_green
     command: ["python", "lambda/speed_layer/silver_stream_green.py"]
 
   lambda-silver-fhv:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_silver_fhv
     command: ["python", "lambda/speed_layer/silver_stream_fhv.py"]
 
   lambda-silver-hvfhv:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_silver_hvfhv
     command: ["python", "lambda/speed_layer/silver_stream_hvfhv.py"]
 
   lambda-gold-marts:
+    profiles: ["streaming"]
     <<: *lambda-base
     container_name: tlc_lambda_gold_marts
     command: ["python", "lambda/speed_layer/gold_stream_marts.py"]
 
   lambda-ml-inference:
+    profiles: ["ml"]
     <<: *lambda-base
     container_name: tlc_lambda_ml_inference
     command: ["python", "lambda/speed_layer/ml_stream_inference.py"]
 
   # ── MongoDB BI Connector (Para Power BI) ──────────────────────────────────────
   bi-connector:
+    profiles: ["bi"]
     image: albertomxm/mongodb-bi-connector:latest
     container_name: tlc_bi_connector
     restart: always
