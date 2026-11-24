@@ -60,7 +60,9 @@ docker compose ps
 
 Open JupyterLab at <http://localhost:8200> (the Compose file currently sets the token to `tlc2025`). MongoDB is mapped to host port `27020`, Spark UI to `4060`, and the Streamlit port to `8501`. Optional UIs can be started with `docker compose --profile ui up -d`; their host ports are `8082` and `8090` respectively. The `streaming`, `ml`, and `bi` profiles are also optional; prepare their data, dimensions, and compatible models before starting them.
 
-### Batch pipeline
+### Notebook batch pipeline (legacy)
+
+For a repeatable one-month run, start with the [managed monthly batch](#managed-monthly-batch) below. The original notebooks use broad hard-coded date ranges and append to existing collections; rerunning them can duplicate data. Review their parameters and target databases before execution.
 
 In Jupyter, open the notebooks from the project mount and run them in order:
 
