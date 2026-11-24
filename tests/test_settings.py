@@ -123,3 +123,13 @@ def test_data_dir_can_be_overridden_before_import(tmp_path):
                              'from core.config.settings import settings; print(settings.RAW_DIR)'],
                             env=env, check=True, capture_output=True, text=True)
     assert Path(result.stdout.strip()) == tmp_path / 'raw'
+
+
+def test_mongo_uri_encodes_special_characters():
+    from pymongo.uri_parser import parse_uri
+    from core.config.settings import Settings
+    settings = Settings(MONGO_USER='name@example', MONGO_PASSWORD='a:b@c/d', MONGO_AUTH_DB='admin')
+    for uri in (settings.mongo_uri(), settings.mongo_spark_uri('db', 'coll')):
+        parsed = parse_uri(uri)
+        assert parsed['username'] == 'name@example'
+        assert parsed['password'] == 'a:b@c/d'

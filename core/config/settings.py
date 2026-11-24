@@ -8,6 +8,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List
+from urllib.parse import quote_plus
 
 from dotenv import load_dotenv
 
@@ -94,18 +95,18 @@ class Settings:
     def mongo_uri(self) -> str:
         """Build the full MongoDB connection URI."""
         return (
-            f"mongodb://{self.MONGO_USER}:{self.MONGO_PASSWORD}"
+            f"mongodb://{quote_plus(self.MONGO_USER)}:{quote_plus(self.MONGO_PASSWORD)}"
             f"@{self.MONGO_HOST}:{self.MONGO_PORT}/"
-            f"?authSource={self.MONGO_AUTH_DB}"
+            f"?authSource={quote_plus(self.MONGO_AUTH_DB)}"
         )
 
     def mongo_spark_uri(self, database: str, collection: str) -> str:
         """Build a Spark-compatible MongoDB URI for a specific collection."""
         return (
-            f"mongodb://{self.MONGO_USER}:{self.MONGO_PASSWORD}"
+            f"mongodb://{quote_plus(self.MONGO_USER)}:{quote_plus(self.MONGO_PASSWORD)}"
             f"@{self.MONGO_HOST}:{self.MONGO_PORT}"
             f"/{database}.{collection}"
-            f"?authSource={self.MONGO_AUTH_DB}"
+            f"?authSource={quote_plus(self.MONGO_AUTH_DB)}"
         )
 
 

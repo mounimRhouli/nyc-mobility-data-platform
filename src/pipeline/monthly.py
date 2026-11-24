@@ -61,7 +61,8 @@ def claim_manifest(collection, key, digest, run_id):
             raise RuntimeError('This month is already running or requires operator recovery')
         result = collection.update_one({'_id': key, 'checksum': digest, 'status': 'FAILED'},
                                        {'$set': {'status': 'RUNNING', 'run_id': run_id,
-                                                 'started_at': datetime.now(timezone.utc)}})
+                                                 'started_at': datetime.now(timezone.utc)},
+                                        '$unset': {'error': '', 'finished_at': ''}})
         if result.modified_count != 1:
             raise RuntimeError('Another process claimed this month')
         return True
