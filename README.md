@@ -123,6 +123,16 @@ python src/analytics/evaluate_forecast.py hourly_demand.csv --test-start 2025-10
 
 Use one consistent time basis (prefer UTC), one row per hour, and include at least seven days before the holdout. The report gives mean absolute error and coverage. It is a rolling evaluation: once a holdout hour has occurred, its observed value can be used to predict an hour one week later. This establishes a baseline; it does not yet evaluate the existing SARIMA notebook against the same holdout.
 
+## Optional weather enrichment
+
+Bring an hourly demand CSV (`timestamp`, `trips`) and an hourly weather CSV (`timestamp`, `precipitation_mm`) from a source you have selected and documented. Both timestamps must include a timezone and represent the start of an hour:
+
+```powershell
+python src/analytics/join_weather.py hourly_demand.csv hourly_weather.csv demand_weather.csv
+```
+
+The command joins on UTC hour, reports coverage, retains unmatched demand with empty weather fields, and refuses to overwrite the output. Record the weather source, station or geographic scope, units, and download date alongside your analysis. A rain/demand comparison shows association and does not establish causation. This repository does not download weather data automatically.
+
 ## Data and provenance
 
 Trip records and lookup data come from the [NYC TLC Trip Record Data page](https://www.nyc.gov/site/tlc/about/tlc-trip-record-data.page). Check the source's current data dictionaries, availability, and terms when using the data.
