@@ -101,7 +101,7 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 ```
 
-Spark tests require a compatible Java and PySpark installation; some integration tests may require external services. See [pytest.ini](pytest.ini) and the tests for markers and prerequisites.
+Spark tests require a compatible Java and PySpark installation. CI also runs opt-in MongoDB integration tests against a temporary service. To run these locally, start MongoDB, set `RUN_MONGO_INTEGRATION=1`, and set `MONGO_*` and `TEST_MONGO_URI` for the test instance. The integration tests create and drop randomly named test collections. See [pytest.ini](pytest.ini) for markers.
 
 ## Reconcile batch and replay counts
 
