@@ -7,7 +7,7 @@ import plotly.express as px
 import streamlit as st
 from pymongo import MongoClient
 
-from src.dashboard.demand import demand_pipeline, zone_demand_pipeline
+from src.dashboard.demand import compare_totals, demand_pipeline, zone_demand_pipeline
 from core.config.settings import settings
 
 st.set_page_config(page_title='Historical demand', page_icon='🚕', layout='wide')
@@ -55,6 +55,18 @@ frame = pd.DataFrame(records)
 st.metric('Trips in selected data', f"{int(frame['trips'].sum()):,}")
 monthly = frame.groupby('month', as_index=False)['trips'].sum()
 st.plotly_chart(px.bar(monthly, x='month', y='trips', title='Trips by month'), use_container_width=True)
+months = sorted(monthly['month'].dropna().astype(int).unique())
+if len(months) >= 2:
+    st.subheader('Compare months')
+    left, right = st.columns(2)
+    baseline_month = left.selectbox('Baseline month', months, index=0)
+    comparison_month = right.selectbox('Comparison month', months, index=len(months)-1)
+    baseline = int(monthly.loc[monthly['month'] == baseline_month, 'trips'].sum())
+    current = int(monthly.loc[monthly['month'] == comparison_month, 'trips'].sum())
+    comparison = compare_totals(baseline, current)
+    relative = comparison['relative_change']
+    st.metric('Trips in comparison month', f'{current:,}',
+              delta=f'{comparison["difference"]:+,} trips' + (f' ({relative:+.1%})' if relative is not None else ''))
 hourly = frame.groupby(['month', 'hour'])['trips'].sum().unstack(fill_value=0)
 st.plotly_chart(px.imshow(hourly, aspect='auto', labels={'x': 'Hour', 'y': 'Month', 'color': 'Trips'},
                          title='Demand by month and pickup hour'), use_container_width=True)

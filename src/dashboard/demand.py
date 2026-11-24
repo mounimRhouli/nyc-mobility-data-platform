@@ -25,3 +25,9 @@ def zone_demand_pipeline(year, vehicles, boroughs):
                     'zone_name': {'$first': '$zone_name'}}},
         {'$project': {'_id': 0, 'pickup_zone_id': '$_id', 'zone_name': 1, 'trips': 1}},
     ]
+
+
+def compare_totals(baseline, current):
+    """Return absolute and relative change, keeping zero baselines undefined."""
+    difference = current - baseline
+    return {'difference': difference, 'relative_change': difference / baseline if baseline else None}

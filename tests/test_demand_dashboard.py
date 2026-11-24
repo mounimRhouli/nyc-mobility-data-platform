@@ -41,3 +41,9 @@ def test_zone_query_aggregates_counts_by_pickup_zone():
     pipeline = zone_demand_pipeline(2025, ['yellow'], ['Manhattan'])
     assert pipeline[0]['$match']['pickup_zone_id'] == {'$ne': None}
     assert pipeline[1]['$group']['_id'] == '$pickup_zone_id'
+
+
+def test_period_comparison_handles_zero_baseline():
+    from src.dashboard.demand import compare_totals
+    assert compare_totals(100, 125) == {'difference': 25, 'relative_change': 0.25}
+    assert compare_totals(0, 5) == {'difference': 5, 'relative_change': None}

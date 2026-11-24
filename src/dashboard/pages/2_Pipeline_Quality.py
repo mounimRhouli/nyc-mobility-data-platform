@@ -52,7 +52,15 @@ if str(latest['status']).upper() in {'FAILED', 'FAILURE'}:
     st.error('The latest selected pipeline run failed.')
 if latest['quarantine_rate'] is not None and latest['quarantine_rate'] > 0 and latest['quarantine_rate'] * 100 >= threshold:
     st.warning(f"Latest run quarantine rate is {latest['quarantine_rate']:.2%}.")
-st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+run_frame = pd.DataFrame(rows)
+st.dataframe(run_frame, use_container_width=True, hide_index=True)
+trend = run_frame.dropna(subset=['started', 'quarantine_rate']).copy()
+if not trend.empty:
+    trend['started'] = pd.to_datetime(trend['started'], utc=True, errors='coerce')
+    trend = trend.dropna(subset=['started']).sort_values('started')
+    if not trend.empty:
+        st.subheader('Quarantine rate over recent runs')
+        st.line_chart(trend.set_index('started')['quarantine_rate'])
 
 checks = []
 for doc in filtered:
