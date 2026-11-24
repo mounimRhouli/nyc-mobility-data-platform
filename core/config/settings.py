@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 # ── Project root is 3 levels up from this file: core/config/settings.py
 PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 
-load_dotenv(PROJECT_ROOT / ".env", override=True)
+load_dotenv(PROJECT_ROOT / ".env", override=False)
 
 # ── TLC CloudFront base URL (no trailing slash)
 _TLC_BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
@@ -70,11 +70,11 @@ class Settings:
 
     # ── Paths
     PROJECT_ROOT: Path = PROJECT_ROOT
-    DATA_DIR:     Path = PROJECT_ROOT / "data"
-    RAW_DIR:      Path = PROJECT_ROOT / "data" / "raw"
-    AUDIT_DIR:    Path = PROJECT_ROOT / "data" / "audit" / "executions"
+    DATA_DIR:     Path = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data")))
+    RAW_DIR:      Path = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data"))) / "raw"
+    AUDIT_DIR:    Path = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data"))) / "audit" / "executions"
     LOGS_DIR:     Path = PROJECT_ROOT / "logs"
-    STATE_FILE:   Path = PROJECT_ROOT / "data" / ".state.json"
+    STATE_FILE:   Path = Path(os.getenv("DATA_DIR", str(PROJECT_ROOT / "data"))) / ".state.json"
 
     # ── Spark
     SPARK_APP_NAME:       str = os.getenv("SPARK_APP_NAME", "TLC_Pipeline")

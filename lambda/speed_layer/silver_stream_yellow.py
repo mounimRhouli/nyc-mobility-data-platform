@@ -34,7 +34,7 @@ KAFKA_TOPIC     = topic_for(VEHICLE_TYPE, STREAM_YEAR)
 # ── Checkpoint — critical for exactly-once and safe restarts ──────────────────
 # This path persists across notebook restarts.
 # Delete this folder only if you want to reprocess from the beginning.
-CHECKPOINT_BASE = "/home/jovyan/work/data/checkpoints"
+CHECKPOINT_BASE = str(settings.DATA_DIR / "checkpoints")
 CHECKPOINT_PATH = f"{CHECKPOINT_BASE}/silver_stream_{VEHICLE_TYPE}_{STREAM_YEAR}"
 
 # ── Streaming trigger ─────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 name: NYC TLC Data Lake CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [ "main", "master" ]
   pull_request:
@@ -79,3 +80,25 @@ jobs:
       run: |
         python -m pytest tests/test_mongo_replay_integration.py tests/test_demand_dashboard.py tests/test_batch_manifest.py -q
         python -m pytest tests/test_batch_pipeline_integration.py -q
+
+  replay-e2e:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    - name: Start MongoDB and Kafka
+      run: docker compose up -d --wait mongodb kafka
+    - name: Build Spark image
+      run: docker compose build jupyter-pyspark
+    - name: Test replay and Gold restart
+      run: >-
+        docker compose run --rm --no-deps
+        -e RUN_STREAM_E2E=1
+        -e TEST_MONGO_URI=mongodb://admin:password123@mongodb:27017/?authSource=admin
+        --entrypoint bash jupyter-pyspark
+        -c 'pip install -q pytest==8.3.5 && python -m pytest tests/test_stream_replay_e2e.py -q'
+    - name: Stop test services
+      if: always()
+      run: docker compose down --volumes

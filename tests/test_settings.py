@@ -113,3 +113,13 @@ class TestTLCFilePatterns:
     def test_pattern_zero_pads_month(self):
         from core.config.settings import TLC_FILE_PATTERNS
         assert "-09." in TLC_FILE_PATTERNS["yellow"].format(year=2025, month=9)
+
+
+def test_data_dir_can_be_overridden_before_import(tmp_path):
+    import os
+    import subprocess
+    env = dict(os.environ, DATA_DIR=str(tmp_path))
+    result = subprocess.run([sys.executable, '-c',
+                             'from core.config.settings import settings; print(settings.RAW_DIR)'],
+                            env=env, check=True, capture_output=True, text=True)
+    assert Path(result.stdout.strip()) == tmp_path / 'raw'

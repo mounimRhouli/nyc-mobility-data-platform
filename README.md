@@ -125,7 +125,7 @@ python -m pip install -r requirements.txt -r requirements-dev.txt
 python -m pytest
 ```
 
-Spark tests require a compatible Java and PySpark installation. CI also runs opt-in MongoDB integration tests against a temporary service. To run these locally, start MongoDB, set `RUN_MONGO_INTEGRATION=1`, and set `MONGO_*` and `TEST_MONGO_URI` for the test instance. The integration tests create and drop randomly named test collections. See [pytest.ini](pytest.ini) for markers.
+Spark tests require a compatible Java and PySpark installation. CI also runs MongoDB integration tests against a temporary service. The manually triggered GitHub Actions workflow additionally starts Kafka and runs a synthetic replay and Gold restart test. To run these locally, start MongoDB, set `RUN_MONGO_INTEGRATION=1`, and set `MONGO_*` and `TEST_MONGO_URI` for the test instance. The integration tests create and drop randomly named test collections. The optional replay test also creates a random Kafka topic and test databases, then removes them. Set `RUN_STREAM_E2E=1` only in an isolated Linux/container environment with Kafka and MongoDB available. `DATA_DIR` can override the repository data directory; explicit environment variables take precedence over `.env`. See [pytest.ini](pytest.ini) for markers.
 
 ## Reconcile batch and replay counts
 
