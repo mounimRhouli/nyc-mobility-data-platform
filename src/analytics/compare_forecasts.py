@@ -41,3 +41,30 @@ def compare_forecasts(observations, test_start, fit_predict=None):
             'sarima_mae': mean(abs(a - b) for a, b in zip(actual, forecast)),
             'sarima_converged': converged,
             'sarima_order': [1, 1, 1], 'seasonal_order': [1, 1, 1, 24]}
+
+
+def rolling_origin_backtest(observations, first_test_start, horizon=24, step=24,
+                            max_windows=6, fit_predict=None):
+    """Evaluate fixed-horizon forecasts at successive origins, without future data."""
+    if not (1 <= horizon <= 168 and 1 <= step <= 24 * 31 and 1 <= max_windows <= 24):
+        raise ValueError('invalid horizon, step or window count')
+    ordered = sorted(observations, key=lambda item: item[0])
+    timestamps = [timestamp for timestamp, _ in ordered]
+    if len(set(timestamps)) != len(timestamps):
+        raise ValueError('timestamps must be unique')
+    if first_test_start not in timestamps:
+        raise ValueError('first holdout start must match an observation')
+    index = timestamps.index(first_test_start)
+    windows = []
+    for _ in range(max_windows):
+        if index + horizon > len(ordered):
+            break
+        report = compare_forecasts(ordered[:index + horizon], timestamps[index], fit_predict)
+        report['test_start'] = timestamps[index].isoformat()
+        windows.append(report)
+        index += step
+    if not windows:
+        raise ValueError('no complete holdout windows')
+    return {'windows': windows, 'evaluated_windows': len(windows),
+            'mean_weekly_baseline_mae': mean(window['weekly_baseline_mae'] for window in windows),
+            'mean_sarima_mae': mean(window['sarima_mae'] for window in windows)}
