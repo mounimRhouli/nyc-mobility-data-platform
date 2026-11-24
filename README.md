@@ -169,13 +169,24 @@ The output directory must be new. It contains a model, scaler, and metadata with
 
 ## Optional weather enrichment
 
-Bring an hourly demand CSV (`timestamp`, `trips`) and an hourly weather CSV (`timestamp`, `precipitation_mm`) from a source you have selected and documented. Both timestamps must include a timezone and represent the start of an hour:
+Export an hourly Gold demand series for one borough and vehicle. Set `MONGO_DB_GOLD=tlc_batch_gold` in the process environment to use the managed batch mart; the default is `tlc_gold`.
 
 ```powershell
-python src/analytics/join_weather.py hourly_demand.csv hourly_weather.csv demand_weather.csv
+python src/analytics/export_hourly_demand.py --year 2025 --month 1 --vehicle yellow --borough Manhattan --output hourly_demand.csv
 ```
 
-The command joins on UTC hour, reports coverage, retains unmatched demand with empty weather fields, and refuses to overwrite the output. Record the weather source, station or geographic scope, units, and download date alongside your analysis. A rain/demand comparison shows association and does not establish causation. This repository does not download weather data automatically.
+New York daylight-saving transitions can make a local hour ambiguous or nonexistent. The exporter refuses to guess; `--skip-ambiguous` explicitly omits those hours and reports how many were skipped. Missing hours are not filled with zero. The forecast comparison requires a continuous series, so inspect gaps before using the export.
+
+Download hourly precipitation estimates for the Central Park area from the [Open-Meteo Historical Weather API](https://open-meteo.com/en/docs/historical-weather-api):
+
+```powershell
+python src/analytics/download_weather.py --start 2025-01-01 --end 2025-01-31 --output weather.csv
+python src/analytics/join_weather.py hourly_demand.csv weather.csv demand_weather.csv
+```
+
+The downloader records source, requested and returned grid coordinates, units, dates, and download time in a metadata file. API precipitation describes the preceding hour; the downloader shifts its timestamp to the start of that interval in UTC. It represents total precipitation, which may include snow, not rain alone. Open-Meteo historical data includes modeled reanalysis; a single grid cell does not represent every borough.
+
+The demand CSV needs `timestamp` and `trips`; both inputs must have timezone-aware hourly timestamps. The join reports coverage, leaves missing weather blank, and refuses to overwrite its output. A precipitation/demand comparison shows association and does not establish causation. Weather data: [Open-Meteo](https://open-meteo.com/), [CC BY 4.0 attribution](https://open-meteo.com/en/license); timestamps are shifted as described above. Check the [API terms](https://open-meteo.com/en/terms) for commercial use and rate limits.
 
 ## Data and provenance
 
