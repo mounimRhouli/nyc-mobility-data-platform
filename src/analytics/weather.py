@@ -36,5 +36,5 @@ def join_hourly(demand_rows, weather_rows):
         amount = weather.get(hour)
         result.append({'timestamp': hour.isoformat(), 'trips': trips,
                        'precipitation_mm': amount,
-                       'rain': None if amount is None else amount > 0})
+                       'precipitation_present': None if amount is None else amount > 0})
     return result

@@ -20,10 +20,10 @@ def main():
         weather = list(csv.DictReader(source))
     rows = join_hourly(demand, weather)
     with args.output_csv.open('x', encoding='utf-8', newline='') as target:
-        writer = csv.DictWriter(target, fieldnames=['timestamp', 'trips', 'precipitation_mm', 'rain'])
+        writer = csv.DictWriter(target, fieldnames=['timestamp', 'trips', 'precipitation_mm', 'precipitation_present'])
         writer.writeheader()
         writer.writerows(rows)
-    matched = sum(row['rain'] is not None for row in rows)
+    matched = sum(row['precipitation_present'] is not None for row in rows)
     print(f'Wrote {len(rows)} rows; weather coverage: {matched}/{len(rows)}')
 
 
