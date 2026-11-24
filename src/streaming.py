@@ -28,3 +28,14 @@ def send_confirmed_batch(producer, topic, vehicle, records, timeout=30):
     for future in futures:
         future.get(timeout=timeout)
     return len(futures)
+
+
+def parse_kafka_data(batch_df, schema):
+    """Parse the payload while preserving Kafka coordinates for fallback identity."""
+    from pyspark.sql import functions as F
+    return (batch_df.select(
+        F.from_json(F.col("value").cast("string"), schema).alias("data"),
+        F.col("topic").alias("_kafka_topic"),
+        F.col("partition").alias("_kafka_partition"),
+        F.col("offset").alias("_kafka_offset"),
+    ).select("data.*", "_kafka_topic", "_kafka_partition", "_kafka_offset"))

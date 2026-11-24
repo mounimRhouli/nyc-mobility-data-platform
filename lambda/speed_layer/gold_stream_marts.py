@@ -173,7 +173,7 @@ if __name__ == "__main__":
     poll_count = 0
     
     print(f'Starting Gold Stream polling loop...')
-    print(f'Polling every {POLL_INTERVAL_SECONDS}s for new 2026 Silver records.')
+    print(f'Recomputing {STREAM_YEAR} Silver aggregates every {POLL_INTERVAL_SECONDS}s.')
     print(f'To stop: interrupt the kernel (■ button) or run the stop cell below.')
     print(f'{"-"*60}')
     
@@ -187,7 +187,7 @@ if __name__ == "__main__":
                 spark, db, dim_zone, last_processed_ts
             )
     
-            print(f'  Next poll in {POLL_INTERVAL_SECONDS}s... (high-watermark: {last_processed_ts})')
+            print(f'  Next poll in {POLL_INTERVAL_SECONDS}s... (last completed: {last_processed_ts})')
             time.sleep(POLL_INTERVAL_SECONDS)
     
     except KeyboardInterrupt:

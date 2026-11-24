@@ -64,3 +64,16 @@ def test_kafka_batch_surfaces_delivery_failure():
             return Future()
     with pytest.raises(RuntimeError, match='delivery failed'):
         send_confirmed_batch(Producer(), 'topic', 'yellow', [{}])
+
+
+def test_kafka_parse_preserves_topic_for_older_messages(spark):
+    from pyspark.sql import Row
+    from pyspark.sql.types import StringType, StructField, StructType
+    from src.streaming import parse_kafka_data, with_event_id
+    batch = spark.createDataFrame([Row(value='{"name":"trip"}', topic='events', partition=2, offset=4)])
+    schema = StructType([StructField('name', StringType()),
+                         StructField('_stream_meta', StructType([StructField('source_file', StringType()),
+                                                                  StructField('source_row', StringType())]))])
+    parsed = parse_kafka_data(batch, schema)
+    assert parsed.first()['_kafka_topic'] == 'events'
+    assert with_event_id(parsed, 'yellow').first()['_event_id'] is not None

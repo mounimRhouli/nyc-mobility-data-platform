@@ -138,19 +138,8 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
         return
 
     # ── Step 2: Parse Kafka value bytes → JSON → typed schema ──────────────────
-    parsed_df = (
-        batch_df
-        .select(
-            F.from_json(
-                F.col("value").cast("string"),
-                HVFHV_RECORD_SCHEMA
-            ).alias("data"),
-            F.col("topic").alias("_kafka_topic"),
-            F.col("partition").alias("_kafka_partition"),
-            F.col("offset").alias("_kafka_offset"),
-        )
-        .select("data.*", "_kafka_partition", "_kafka_offset")
-    )
+    from src.streaming import parse_kafka_data
+    parsed_df = parse_kafka_data(batch_df, HVFHV_RECORD_SCHEMA)
 
     # Stable source identity survives replays; older messages use Kafka position.
     from src.streaming import with_event_id
@@ -217,6 +206,7 @@ def process_batch(batch_df: DataFrame, batch_id: int) -> None:
             settings.MONGO_DB_SILVER,
             "trips_hvfhv",
             mode="append",
+            num_rows=records_valid,
         )
         print(f"  ✓ Silver written: {n_silver:,} rows → tlc_silver.trips_hvfhv")
         _batch_stats["total_silver"] += n_silver
@@ -299,7 +289,6 @@ df_stream = (
     .option("subscribe", KAFKA_TOPIC)
     .option("startingOffsets", STARTING_OFFSETS)
     .option("maxOffsetsPerTrigger", MAX_OFFSETS_PER_TRIGGER)
-    .option("kafka.group.id", "tlc_silver_consumer")
     # Fail if Kafka no longer retains the checkpointed offsets.
     .option("kafka.max.poll.records", "1000")
     .option("failOnDataLoss", "true")

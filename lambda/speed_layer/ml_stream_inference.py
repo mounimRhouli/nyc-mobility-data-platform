@@ -185,7 +185,7 @@ if __name__ == "__main__":
     poll_count = 0
     
     print('Starting ML Stream Inference polling loop...')
-    print(f'Polling every {POLL_INTERVAL_SECONDS}s for new 2026 Silver records.')
+    print(f'Polling every {POLL_INTERVAL_SECONDS}s for new {STREAM_YEAR} Silver records.')
     print('To stop: interrupt the kernel (■ button).')
     print('-' * 60)
     
