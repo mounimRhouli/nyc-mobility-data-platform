@@ -1,12 +1,14 @@
 """Historical demand analytics from Gold aggregates."""
 import os
+import json
 
 import pandas as pd
 import plotly.express as px
 import streamlit as st
 from pymongo import MongoClient
 
-from src.dashboard.demand import demand_pipeline
+from src.dashboard.demand import demand_pipeline, zone_demand_pipeline
+from core.config.settings import settings
 
 st.set_page_config(page_title='Historical demand', page_icon='🚕', layout='wide')
 st.title('Historical taxi demand')
@@ -58,3 +60,28 @@ st.plotly_chart(px.imshow(hourly, aspect='auto', labels={'x': 'Hour', 'y': 'Mont
                          title='Demand by month and pickup hour'), use_container_width=True)
 by_borough = frame.groupby('borough', as_index=False)['trips'].sum().sort_values('trips', ascending=False)
 st.plotly_chart(px.bar(by_borough, x='borough', y='trips', title='Trips by pickup borough'), use_container_width=True)
+
+
+st.subheader('Pickup zones')
+map_path = settings.DATA_DIR / 'raw' / 'lookup' / 'taxi_zones.geojson'
+if not map_path.exists():
+    st.info('Run `python src/analytics/download_zones.py` to prepare the official TLC zone map.')
+else:
+    try:
+        with map_path.open(encoding='utf-8') as source:
+            zones = json.load(source)
+        zone_rows = list(collection.aggregate(
+            zone_demand_pipeline(year, selected_vehicles, selected_boroughs), allowDiskUse=True))
+        if zone_rows:
+            zone_frame = pd.DataFrame(zone_rows)
+            fig = px.choropleth_mapbox(zone_frame, geojson=zones, locations='pickup_zone_id',
+                featureidkey='properties.LocationID', color='trips', hover_name='zone_name',
+                mapbox_style='carto-positron', center={'lat': 40.73, 'lon': -73.94}, zoom=9,
+                opacity=0.65, title='Trips by pickup zone')
+            fig.update_layout(margin={'r': 0, 't': 45, 'l': 0, 'b': 0})
+            st.plotly_chart(fig, use_container_width=True)
+            st.caption('Some TLC location IDs do not have a mapped polygon. Map tiles require network access.')
+        else:
+            st.info('No mapped pickup zones match the selected filters.')
+    except Exception as exc:
+        st.error(f'Could not load the zone map: {exc}')

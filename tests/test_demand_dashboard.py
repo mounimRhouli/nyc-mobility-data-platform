@@ -34,3 +34,10 @@ def test_demand_aggregation_against_mongodb():
     finally:
         collection.drop()
         client.close()
+
+
+def test_zone_query_aggregates_counts_by_pickup_zone():
+    from src.dashboard.demand import zone_demand_pipeline
+    pipeline = zone_demand_pipeline(2025, ['yellow'], ['Manhattan'])
+    assert pipeline[0]['$match']['pickup_zone_id'] == {'$ne': None}
+    assert pipeline[1]['$group']['_id'] == '$pickup_zone_id'

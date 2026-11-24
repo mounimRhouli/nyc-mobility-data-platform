@@ -74,7 +74,13 @@ In Jupyter, open the notebooks from the project mount and run them in order:
 docker compose exec jupyter-pyspark streamlit run src/dashboard/app.py --server.address 0.0.0.0
 ```
 
-Open <http://localhost:8501>. The **Pipeline quality and health** page shows up to 200 recent audit records and their individual quality checks. The **Historical taxi demand** page filters and aggregates the Gold demand mart by year, vehicle type, and pickup borough. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
+Open <http://localhost:8501>. The **Pipeline quality and health** page shows up to 200 recent audit records and their individual quality checks. The **Historical taxi demand** page filters and aggregates the Gold demand mart by year, vehicle type, and pickup borough. To enable its zone map, download and convert the official TLC zone geometry inside the container:
+
+```powershell
+docker compose exec jupyter-pyspark python src/analytics/download_zones.py
+```
+
+The converter reads the archive projection and writes WGS84 GeoJSON under `data/raw/lookup`. The map uses public map tiles and requires network access; some TLC IDs have no polygon. Inspect each notebook's configuration and prerequisites before execution; the full dataset is large and notebook stages may depend on previously generated collections.
 
 ### Managed monthly batch
 
